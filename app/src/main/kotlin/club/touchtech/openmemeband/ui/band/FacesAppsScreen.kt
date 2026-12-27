@@ -67,6 +67,7 @@ import club.touchtech.openmemeband.protocol.features.BandApp
 import club.touchtech.openmemeband.protocol.features.FaceStore
 import club.touchtech.openmemeband.protocol.features.StorageSpace
 import club.touchtech.openmemeband.protocol.features.WatchFace
+import club.touchtech.openmemeband.ui.RuText
 import club.touchtech.openmemeband.ui.components.Footnote
 import club.touchtech.openmemeband.ui.components.IconTile
 import club.touchtech.openmemeband.ui.components.Indicator
@@ -530,9 +531,9 @@ internal fun JobCard(job: FileJob, fileName: String?, onClear: () -> Unit) {
                 }
                 Text(title, style = Omb.text.rowTitle, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val sub = when (job) {
-                    is FileJob.Working -> job.progress?.let { stringResource(R.string.band_step_percent, job.step, (it * 100).roundToInt()) } ?: job.step
-                    is FileJob.Done -> job.message
-                    is FileJob.Failed -> job.message
+                    is FileJob.Working -> job.progress?.let { stringResource(R.string.band_step_percent, RuText.show(job.step), (it * 100).roundToInt()) } ?: RuText.show(job.step)
+                    is FileJob.Done -> RuText.show(job.message)
+                    is FileJob.Failed -> RuText.show(job.message)
                     FileJob.Idle -> ""
                 }
                 Text(sub, style = Omb.text.rowSub.copy(fontWeight = Omb.text.chip.fontWeight), color = fg)

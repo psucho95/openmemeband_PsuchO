@@ -207,7 +207,7 @@ private fun AddCitySheet(cities: List<City>, onAdd: (City) -> Unit, onDismiss: (
     val shown = remember(query, cities) {
         val q = query.trim()
         val matches = if (q.isEmpty()) cities.sortedBy { it.name } else {
-            cities.filter { it.name.contains(q, ignoreCase = true) || it.zone.id.contains(q, ignoreCase = true) }
+            cities.filter { it.name.contains(q, ignoreCase = true) || it.english.contains(q, ignoreCase = true) || it.zone.id.contains(q, ignoreCase = true) }
                 .sortedWith(compareBy({ !it.name.startsWith(q, ignoreCase = true) }, { it.name }))
         }
         matches.take(MAX_RESULTS)

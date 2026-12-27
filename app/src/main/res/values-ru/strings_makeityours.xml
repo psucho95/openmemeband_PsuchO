@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="miy_title">Настройте под себя</string>
+    <string name="miy_optional">По желанию</string>
+    <string name="miy_dismiss">Скрыть</string>
+    <string name="miy_sub">Включите что нужно сейчас или позже в настройках.</string>
+    <string name="miy_hc_sub">Экспорт шагов, сна, пульса и тренировок</string>
+    <string name="miy_hc_done">Экспорт идёт · разрешено видов: %1$d из %2$d</string>
+    <string name="miy_alerts_title">Звонки и сообщения</string>
+    <string name="miy_alerts_sub">Уведомления и входящие звонки на часах</string>
+    <string name="miy_alerts_some">Разрешений: %1$d из %2$d</string>
+    <string name="miy_companion_done">Включено · подключится, когда часы рядом</string>
+    <string name="miy_profile_title">Профиль и цели</string>
+    <string name="miy_profile_sub">Рост, вес и цели на день</string>
+    <string name="miy_done">Готово</string>
+</resources>

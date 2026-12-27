@@ -45,6 +45,7 @@ import club.touchtech.openmemeband.health.RouteExport
 import club.touchtech.openmemeband.health.Sports
 import club.touchtech.openmemeband.protocol.activity.Training
 import club.touchtech.openmemeband.ui.LocalUnits
+import club.touchtech.openmemeband.ui.RuText
 import club.touchtech.openmemeband.ui.components.Footnote
 import club.touchtech.openmemeband.ui.components.OmbShapes
 import club.touchtech.openmemeband.ui.components.PushedScreen
@@ -81,7 +82,7 @@ fun WorkoutDetailScreen(start: Long, health: HealthViewModel = viewModel(), vm: 
     val sport = Sports.of(w)
     val extras = loaded?.extras
     PushedScreen(
-        title = sport.name,
+        title = RuText.show(sport.name),
         subtitle = stringResource(R.string.workouts_detail_when, dayName(w.start), timeOfDay(w.start), timeOfDay(w.end)),
         onBack = { n.back() },
     ) {

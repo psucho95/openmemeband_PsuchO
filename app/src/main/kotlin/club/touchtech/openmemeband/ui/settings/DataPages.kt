@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import club.touchtech.openmemeband.R
 import club.touchtech.openmemeband.health.HealthConnectExport
+import club.touchtech.openmemeband.ui.RuText
 import club.touchtech.openmemeband.ui.components.BandState
 import club.touchtech.openmemeband.ui.components.BandStateRow
 import club.touchtech.openmemeband.ui.components.Footnote
@@ -174,7 +175,7 @@ internal fun HealthConnectPage(health: HealthViewModel = viewModel()) {
                 SectionTitle(stringResource(R.string.settings_hc_section_export))
                 SettingsCard(null) {
                     Text(lastExportLine(status.lastExportMillis), style = Omb.text.rowTitle, color = Omb.colors.text)
-                    status.lastResult?.let { BodyNote(it) }
+                    status.lastResult?.let { BodyNote(RuText.show(it)) }
                     if (granted.isNotEmpty() && granted.size < all) BodyNote(stringResource(R.string.h_hc_partial, granted.size, all))
                     if (status.running) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Omb.colors.primary, trackColor = Omb.colors.surface)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -240,7 +241,7 @@ internal fun DataBackupsPage(health: HealthViewModel = viewModel()) {
             row {
                 SettingsNavRow(
                     stringResource(R.string.h_import_title),
-                    if (importState.running) importState.step ?: stringResource(R.string.settings_import_running) else stringResource(R.string.settings_import_sub),
+                    if (importState.running) importState.step?.let(RuText::show) ?: stringResource(R.string.settings_import_running) else stringResource(R.string.settings_import_sub),
                     icon = R.drawable.ic_upload_file,
                     iconContainer = Omb.colors.primaryContainer,
                     iconContent = Omb.colors.onPrimaryContainer,
@@ -316,12 +317,12 @@ internal fun ImportMiFitnessPage(health: HealthViewModel = viewModel()) {
         item {
             SettingsCard(null) {
                 if (state.running) {
-                    Text(state.step ?: stringResource(R.string.settings_import_running), style = Omb.text.rowTitle, color = Omb.colors.text)
+                    Text(state.step?.let(RuText::show) ?: stringResource(R.string.settings_import_running), style = Omb.text.rowTitle, color = Omb.colors.text)
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = Omb.colors.primary, trackColor = Omb.colors.surface)
                     BodyNote(stringResource(R.string.h_import_progress, state.records))
                 } else {
                     state.result?.let { Text(it, style = Omb.text.rowTitle, color = Omb.colors.text) }
-                    state.error?.let { BodyNote(it, error = true) }
+                    state.error?.let { BodyNote(RuText.show(it), error = true) }
                     PillButton(
                         stringResource(R.string.h_import_choose),
                         {

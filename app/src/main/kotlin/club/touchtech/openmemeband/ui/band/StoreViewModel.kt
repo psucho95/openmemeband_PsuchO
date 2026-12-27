@@ -10,6 +10,7 @@ import club.touchtech.openmemeband.features.CommunityStore
 import club.touchtech.openmemeband.features.FileJob
 import club.touchtech.openmemeband.protocol.features.FaceStore
 import club.touchtech.openmemeband.protocol.features.StoreInstall
+import club.touchtech.openmemeband.ui.RuText
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -142,7 +143,7 @@ class StoreViewModel(application: Application) : BandScreenViewModel(application
             FileJob.Idle -> return
             is FileJob.Working -> StoreInstallEvent(versionId, if (job.step == FileJob.DOWNLOADING) "downloading" else "sending", job.progress)
             is FileJob.Done -> StoreInstallEvent(versionId, "done")
-            is FileJob.Failed -> StoreInstallEvent(versionId, FAILED, error = job.message)
+            is FileJob.Failed -> StoreInstallEvent(versionId, FAILED, error = RuText.show(job.message))
         }
         _installs.tryEmit(event)
         if (job is FileJob.Done) noteOlderVersions(request)

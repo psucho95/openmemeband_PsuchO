@@ -9,6 +9,7 @@ import club.touchtech.openmemeband.protocol.features.TaskDraft
 import club.touchtech.openmemeband.protocol.features.TaskRepeat
 import club.touchtech.openmemeband.protocol.features.Tasks
 import club.touchtech.openmemeband.protocol.features.WorldClocks
+import club.touchtech.openmemeband.ui.RuText
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -25,7 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** A world clock city: the band's city code with its zone and name (spec-worldclock-reminders.md §2.5). */
-data class City(val code: String, val zone: ZoneId, val name: String)
+data class City(val code: String, val zone: ZoneId, val name: String, val english: String = name)
 
 /** The city table in assets, loaded once. */
 object WorldCities {
@@ -37,8 +38,15 @@ object WorldCities {
 
     fun byCode(context: Context): Map<String, City> = all(context).associateBy { it.code }
 
-    private fun load(context: Context): List<City> =
-        context.assets.open("worldclock_cities.tsv").bufferedReader().useLines { lines ->
+    /** Names in Russian by the band's code, when the phone is in Russian. */
+    private fun russian(context: Context): Map<String, String> = if (!RuText.active) emptyMap() else
+        context.assets.open("worldclock_cities_ru.tsv").bufferedReader().useLines { lines ->
+            lines.drop(1).map { it.split('\t') }.filter { it.size == 2 }.associate { it[0] to it[1] }
+        }
+
+    private fun load(context: Context): List<City> {
+        val russian = russian(context)
+        return context.assets.open("worldclock_cities.tsv").bufferedReader().useLines { lines ->
             lines.drop(1).mapNotNull { line ->
                 val parts = line.split('\t')
                 if (parts.size < 3) return@mapNotNull null
@@ -46,9 +54,10 @@ object WorldCities {
                 val zone = runCatching { ZoneId.of(parts[1]) }.getOrNull()
                     ?: OLD_IDS[parts[1]]?.let { runCatching { ZoneId.of(it) }.getOrNull() }
                     ?: return@mapNotNull null
-                City(parts[0], zone, parts[2])
+                City(parts[0], zone, russian[parts[0]] ?: parts[2], parts[2])
             }.toList()
         }
+    }
 
     private val OLD_IDS = mapOf("Europe/Kyiv" to "Europe/Kiev")
 }

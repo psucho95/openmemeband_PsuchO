@@ -61,6 +61,7 @@ import club.touchtech.openmemeband.health.RouteExport
 import club.touchtech.openmemeband.health.SportCodes
 import club.touchtech.openmemeband.health.Sports
 import club.touchtech.openmemeband.ui.LocalUnits
+import club.touchtech.openmemeband.ui.RuText
 import club.touchtech.openmemeband.ui.components.IconTile
 import club.touchtech.openmemeband.ui.components.ListRow
 import club.touchtech.openmemeband.ui.components.OmbShapes
@@ -161,7 +162,7 @@ fun WorkoutsTab(health: HealthViewModel = viewModel(), vm: WorkoutsViewModel = v
                 RowGroup {
                     members.forEach { sport ->
                         row {
-                            TypeOption(sport.name, sportIcon(sport), selected = active == sport.name) {
+                            TypeOption(RuText.show(sport.name), sportIcon(sport), selected = active == sport.name) {
                                 filter = sport.name
                                 openKey = NEWEST
                                 picking = false
@@ -231,7 +232,7 @@ private fun TypeOption(label: String, icon: Int?, selected: Boolean, onClick: ()
 @Composable
 private fun LiveCard(gps: PhoneGps.State) {
     val c = Omb.colors
-    val sport = gps.sport?.let { SportCodes.byCode(it)?.name } ?: stringResource(R.string.workouts_live_workout)
+    val sport = gps.sport?.let { SportCodes.byCode(it)?.name?.let(RuText::show) } ?: stringResource(R.string.workouts_live_workout)
     Column(
         Modifier.fillMaxWidth().clip(OmbShapes.hero).background(c.primary).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -342,7 +343,7 @@ private fun WorkoutRow(w: HealthStore.Workout, onClick: () -> Unit) {
     ) {
         IconTile(sportIcon(sport))
         Column(Modifier.weight(1f)) {
-            Text(sport.name, style = Omb.text.rowTitle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(RuText.show(sport.name), style = Omb.text.rowTitle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(whenText(w.start), style = Omb.text.meta.copy(fontWeight = Omb.text.rowSub.fontWeight), color = c.textSecondary)
             Text(summaryLine(w), style = Omb.text.rowSub.copy(fontWeight = Omb.text.meta.fontWeight), color = c.text)
         }
@@ -385,7 +386,7 @@ private fun ExpandedCard(
                     Icon(painterResource(sportIcon(sport)), null, Modifier.size(24.dp), tint = c.sunContainer)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(sport.name, style = Omb.text.cardTitle.copy(fontSize = 17.sp), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(RuText.show(sport.name), style = Omb.text.cardTitle.copy(fontSize = 17.sp), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(whenText(w.start), style = Omb.text.rowSub, color = fg)
                 }
             }

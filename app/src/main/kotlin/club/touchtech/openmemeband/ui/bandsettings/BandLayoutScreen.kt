@@ -35,6 +35,7 @@ import club.touchtech.openmemeband.protocol.features.BandMenu
 import club.touchtech.openmemeband.protocol.features.BandMenu.Place
 import club.touchtech.openmemeband.protocol.features.SettingKind
 import club.touchtech.openmemeband.protocol.features.WorkoutList
+import club.touchtech.openmemeband.ui.RuText
 import club.touchtech.openmemeband.ui.components.Footnote
 import club.touchtech.openmemeband.ui.components.ListRow
 import club.touchtech.openmemeband.ui.components.OmbShapes
@@ -338,4 +339,4 @@ private fun WorkoutEditor(list: WorkoutList, shown: List<Int>, reorder: ReorderS
 }
 
 @Composable
-private fun sportName(code: Int): String = SportCodes.byCode(code)?.name ?: stringResource(R.string.bandsettings_layout_sport_code, code)
+private fun sportName(code: Int): String = SportCodes.byCode(code)?.name?.let(RuText::show) ?: stringResource(R.string.bandsettings_layout_sport_code, code)

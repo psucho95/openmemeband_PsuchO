@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_remote">Спуск камеры с часов</string>
+    <string name="camera_remote_sub">«Камера» на часах делает снимок в камере телефона</string>
+    <string name="camera_remote_offline">Подключите часы, чтобы изменить</string>
+    <string name="camera_remote_reading">Проверяю часы…</string>
+    <string name="camera_remote_saving">Сохраняю на часах…</string>
+    <string name="camera_remote_open">Открыть камеру телефона</string>
+    <string name="camera_remote_open_sub">Потом нажмите спуск на часах</string>
+</resources>

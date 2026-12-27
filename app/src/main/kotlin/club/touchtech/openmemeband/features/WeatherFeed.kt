@@ -10,6 +10,7 @@ import club.touchtech.openmemeband.protocol.features.Incoming
 import club.touchtech.openmemeband.protocol.features.Weather
 import club.touchtech.openmemeband.protocol.features.WeatherLocation
 import club.touchtech.openmemeband.protocol.features.WeatherMeta
+import club.touchtech.openmemeband.ui.RuText
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -256,7 +257,7 @@ class WeatherFeed(
         /** City search for the settings screen. Returns at most 8 places. */
         suspend fun search(query: String): List<WeatherPlace> = withContext(Dispatchers.IO) {
             val q = URLEncoder.encode(query.trim(), "UTF-8")
-            val json = JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=8&format=json"))
+            val json = JSONObject(get("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=8&format=json" + if (RuText.active) "&language=ru" else ""))
             val results = json.optJSONArray("results") ?: return@withContext emptyList()
             (0 until results.length()).map { i ->
                 val r = results.getJSONObject(i)

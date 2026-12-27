@@ -467,13 +467,13 @@ private fun SnackbarBridge(host: SnackbarHostState) {
     LaunchedEffect(a) {
         a?.let {
             features.toastShown()
-            host.showSnackbar(it)
+            host.showSnackbar(RuText.show(it))
         }
     }
     LaunchedEffect(b) {
         b?.let {
             health.toastShown()
-            host.showSnackbar(it)
+            host.showSnackbar(RuText.show(it))
         }
     }
 }

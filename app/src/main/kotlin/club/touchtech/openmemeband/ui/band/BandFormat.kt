@@ -12,6 +12,7 @@ import club.touchtech.openmemeband.protocol.features.AlarmRepeat
 import club.touchtech.openmemeband.protocol.features.BandAlarm
 import club.touchtech.openmemeband.protocol.features.BandTask
 import club.touchtech.openmemeband.protocol.features.TaskRepeat
+import club.touchtech.openmemeband.ui.RuText
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -90,7 +91,7 @@ internal fun zoneDifference(zone: ZoneId, home: ZoneId, at: Instant = Instant.no
 }
 
 /** The city part of a zone id: "Asia/Kolkata" → "Kolkata". */
-internal fun zoneCity(zone: ZoneId): String = zone.id.substringAfterLast('/').replace('_', ' ')
+internal fun zoneCity(zone: ZoneId): String = RuText.zoneCity(zone.id) ?: zone.id.substringAfterLast('/').replace('_', ' ')
 
 /** The days an alarm rings on, as a mask; OTHER and ONCE have none we know of. */
 internal fun BandAlarm.dayMask(): Int = when (repeat) {

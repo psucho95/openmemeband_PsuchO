@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="store_title">Каталог циферблатов</string>
+    <string name="store_row_sub">Бесплатные циферблаты от других владельцев, ставятся одним нажатием</string>
+    <string name="store_row_off">Нажмите, чтобы включить</string>
+    <string name="store_open_with_label">Установить на часы</string>
+    <string name="store_optin_eyebrow">Каталог циферблатов</string>
+    <string name="store_optin_title">Циферблаты от других людей</string>
+    <string name="store_optin_body">Внутри приложения откроется сайт каталога store.omb.touchtech.club.</string>
+    <string name="store_optin_reason_previews">Посмотрите циферблат и его цвета до установки</string>
+    <string name="store_optin_reason_install">Ставится одним нажатием. Каждый файл проверяется перед отправкой на часы</string>
+    <string name="store_optin_reason_update">Узнавайте о новых версиях ваших циферблатов</string>
+    <string name="store_optin_privacy">Каталог видит, какие циферблаты стоят на часах, и случайный номер этого телефона, чтобы считать установки и лайки. Аккаунт, имя и данные о здоровье не отправляются. Выключить можно в любой момент в настройках.</string>
+    <string name="store_optin_allow">Включить</string>
+    <string name="store_optin_later">Не сейчас</string>
+    <string name="store_loading">Открываю каталог…</string>
+    <string name="store_failed_title">Каталог недоступен</string>
+    <string name="store_failed_sub">Проверьте интернет и попробуйте ещё раз.</string>
+    <string name="store_retry">Повторить</string>
+    <string name="store_install_invalid">Этот циферблат нельзя установить</string>
+    <string name="store_not_connected">Подключите часы, чтобы ставить циферблаты</string>
+    <string name="store_no_build">Для этого устройства циферблатов в каталоге пока нет</string>
+    <string name="store_wrong_build">Этот циферблат не для %1$s</string>
+    <string name="store_old_version_kept">Старая версия осталась на часах. Если не нужна, удалите её в разделе «Циферблаты и приложения».</string>
+    <string name="store_busy">Часы заняты другим файлом. Повторите, когда он загрузится.</string>
+    <string name="store_settings_section">Циферблаты</string>
+    <string name="store_settings_title">Каталог циферблатов</string>
+    <string name="store_settings_sub">Смотреть и ставить циферблаты из каталога OpenMemeBand</string>
+</resources>

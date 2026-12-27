@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="upd_section">Обновления</string>
+    <string name="upd_row_title">OpenMemeBand %1$s</string>
+    <string name="upd_channel">Канал</string>
+    <string name="upd_channel_stable">Стабильный</string>
+    <string name="upd_channel_nightly">Ночной</string>
+    <string name="upd_waiting_for_stable">Стоит ночная сборка. На стабильную перейдёте со следующим выпуском.</string>
+    <string name="upd_checking">Проверяю обновления…</string>
+    <string name="upd_up_to_date">Последняя версия</string>
+    <string name="upd_not_checked">Ещё не проверялось</string>
+    <string name="upd_no_release">В этом канале выпусков пока нет</string>
+    <string name="upd_available">Есть версия %1$s</string>
+    <string name="upd_downloading">Скачиваю %1$s… %2$d%%</string>
+    <string name="upd_downloading_unknown">Скачиваю %1$s…</string>
+    <string name="upd_ready">%1$s готова к установке</string>
+    <string name="upd_installing">Устанавливаю %1$s…</string>
+    <string name="upd_err_check">Не удалось проверить обновления</string>
+    <string name="upd_err_download">Скачать не удалось</string>
+    <string name="upd_err_bad_file">Скачанный файл не прошёл проверку</string>
+    <string name="upd_err_install">Не удалось установить обновление</string>
+    <string name="upd_check">Проверить</string>
+    <string name="upd_update">Обновить</string>
+    <string name="upd_install">Установить</string>
+    <string name="upd_retry">Повторить</string>
+    <string name="upd_auto_title">Проверять автоматически</string>
+    <string name="upd_auto_sub">Раз в день, пока приложение открыто, спрашивает у GitHub последнюю версию. О вас и часах ничего не отправляется.</string>
+    <string name="upd_note_stable">В стабильный приходит каждый выпуск.</string>
+    <string name="upd_note_nightly">В ночной сборка приходит каждый день, когда есть изменения. Возможны ошибки.</string>
+    <string name="upd_note_switch">При переключении данные и настройки сохраняются. С ночного на стабильный перейдёте со следующим выпуском: Android не ставит старую версию, не стирая данные.</string>
+    <string name="upd_card_title">Есть обновление</string>
+    <string name="upd_dialog_ready">Готово к установке</string>
+    <string name="upd_card_close">Скрыть до следующей версии</string>
+    <string name="upd_whats_new">Что нового</string>
+    <string name="upd_no_changelog">Исправления и улучшения.</string>
+    <string name="upd_download_install">Скачать и установить</string>
+    <string name="upd_later">Позже</string>
+    <string name="upd_close">Закрыть</string>
+    <string name="upd_size_mb">%1$s МБ</string>
+    <string name="upd_perm_eyebrow">Нужно для обновления</string>
+    <string name="upd_perm_title">Разрешите установку обновлений</string>
+    <string name="upd_perm_body">Android спрашивает один раз, прежде чем приложение сможет ставить свои обновления. Каждое вы всё равно подтверждаете.</string>
+    <string name="upd_perm_why1">Скачивать новые версии с GitHub проекта</string>
+    <string name="upd_perm_why2">Открывать установку Android, когда всё скачалось</string>
+    <string name="upd_perm_privacy">Android ставит обновление, только если оно подписано тем же ключом, что и это приложение.</string>
+    <string name="upd_perm_allow">Открыть настройки</string>
+</resources>
