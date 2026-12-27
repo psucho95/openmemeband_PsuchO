@@ -16,4 +16,7 @@ interface IShellScreen {
     void swipe(int x0, int y0, int x1, int y1, int ms) = 4;
 
     void stop() = 5;
+
+    /** Where the app is now (a RouteGuard.Place), and "+" after it when it has a foreground service. */
+    String look(String app) = 6;
 }

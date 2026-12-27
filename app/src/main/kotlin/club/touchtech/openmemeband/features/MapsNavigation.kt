@@ -140,6 +140,11 @@ class MapsNavigation(
     /** Sees Navigate's messages first: the map page's are for the hidden screen. True when it took one. */
     @Volatile var onOther: ((JSONObject) -> Boolean)? = null
 
+    /** A map app's trip notification: shows a step, is up without one (the app itself is in front), or is gone. */
+    enum class MapNews { STEP, UP, GONE }
+
+    @Volatile var onMap: ((String, MapNews) -> Unit)? = null
+
     init {
         link.register(NAV_APP, this)
     }
@@ -187,6 +192,7 @@ class MapsNavigation(
         logLayout(sbn)
         val isNav = reading != null || sbn.notification.category == Notification.CATEGORY_NAVIGATION
         if (!isNav) return false
+        onMap?.invoke(sbn.packageName, if (reading != null) MapNews.STEP else MapNews.UP)
         if (reading == null || !settings().navOn) return true
         val notice = reading.notice
         val ic = reading.arrow?.let { d -> runCatching { renderIcon(d) }.onFailure { LogBook.w("Navigation icon failed", it) }.getOrNull() }
@@ -351,6 +357,7 @@ class MapsNavigation(
 
     fun onRemoved(sbn: StatusBarNotification) {
         if (sbn.packageName != MAPS && !MoreMaps.handles(sbn.packageName)) return
+        if (sbn.isOngoing || sbn.notification.category == Notification.CATEGORY_NAVIGATION) onMap?.invoke(sbn.packageName, MapNews.GONE)
         finish(sbn.key)
     }
 

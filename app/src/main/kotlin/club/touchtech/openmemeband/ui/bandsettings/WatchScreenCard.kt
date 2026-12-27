@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,10 +33,11 @@ import club.touchtech.openmemeband.screen.WatchScreen
 import club.touchtech.openmemeband.screen.WatchScreen.Stage
 import club.touchtech.openmemeband.ui.components.PillButton
 import club.touchtech.openmemeband.ui.components.PillStyle
+import club.touchtech.openmemeband.ui.components.SwitchListRow
 import club.touchtech.openmemeband.ui.theme.Omb
 
 /** The Navigate build that has the map page. */
-internal const val WATCH_SCREEN_APP_VERSION = 1008
+internal const val WATCH_SCREEN_APP_VERSION = 1009
 
 /** Yandex Maps itself on the watch: what's missing, start and stop, and how fast the pictures go. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -45,6 +47,10 @@ internal fun WatchScreenCard(screen: WatchScreen, appReady: Boolean, resume: Any
     val s by screen.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(resume) { screen.refresh() }
+    DisposableEffect(Unit) {
+        screen.preview = true
+        onDispose { screen.preview = false }
+    }
     val apps = remember(resume) { screen.apps() }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.surfaceContainer).padding(16.dp),
@@ -62,6 +68,8 @@ internal fun WatchScreenCard(screen: WatchScreen, appReady: Boolean, resume: Any
                     s.stage == Stage.STARTING -> R.string.screen_starting
                     s.stage == Stage.RUNNING && s.watching -> R.string.screen_watching
                     s.stage == Stage.RUNNING -> R.string.screen_running
+                    s.auto && s.trip -> R.string.screen_trip
+                    s.auto -> R.string.screen_auto_ready
                     else -> R.string.screen_ready
                 },
             ),
@@ -76,10 +84,12 @@ internal fun WatchScreenCard(screen: WatchScreen, appReady: Boolean, resume: Any
                     context.packageManager.getLaunchIntentForPackage(WatchScreen.SHIZUKU)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 })
                 Stage.NOT_ALLOWED -> PillButton(stringResource(R.string.alerts_allow), screen::allow)
-                Stage.READY -> PillButton(stringResource(R.string.screen_start), screen::start, enabled = apps.isNotEmpty())
-                Stage.STARTING, Stage.RUNNING -> PillButton(stringResource(R.string.screen_stop), screen::stop)
+                // With the switch on, pictures are only taken on a trip.
+                Stage.READY -> if (!s.auto || s.trip) PillButton(stringResource(R.string.screen_start), screen::startNow, enabled = apps.isNotEmpty())
+                Stage.STARTING, Stage.RUNNING -> PillButton(stringResource(R.string.screen_stop), screen::stopNow)
             }
         }
+        SwitchListRow(stringResource(R.string.screen_auto), stringResource(R.string.screen_auto_sub), checked = s.auto) { on -> screen.auto(on) }
         if (s.stage == Stage.READY || s.stage == Stage.RUNNING) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val sizes = listOf(R.string.screen_small, R.string.screen_medium, R.string.screen_large)

@@ -18,6 +18,7 @@ import android.os.SystemClock
 import android.view.Surface
 import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
+import club.touchtech.openmemeband.protocol.features.RouteGuard
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -108,6 +109,13 @@ class ShellScreen() : IShellScreen.Stub() {
         if (same && !always) return ByteArray(0).also { shot.recycle() }
         lastSeen = seen
         return encode(shot, maxBytes).also { shot.recycle() }
+    }
+
+    override fun look(app: String): String {
+        val id = synchronized(lock) { display?.display?.displayId } ?: return RouteGuard.Place.UNKNOWN.name
+        val place = runCatching { RouteGuard.place(sh("/system/bin/am", "stack", "list"), app, id) }.getOrDefault(RouteGuard.Place.UNKNOWN)
+        val service = runCatching { RouteGuard.hasForegroundService(sh("/system/bin/dumpsys", "activity", "services", app)) }.getOrDefault(false)
+        return place.name + if (service) "+" else ""
     }
 
     override fun tap(x: Int, y: Int) = input("tap", "$x", "$y")

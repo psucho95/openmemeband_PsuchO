@@ -15,7 +15,7 @@ const host = typeof globalThis !== 'undefined' ? globalThis : global
 if (!host[KEY]) {
   host[KEY] = {
     // настройки: не гасить экран, возвращаться к маршруту, «Сейчас» у поворота, раньше предупреждать на скорости
-    set: { keep: true, back: true, now: true, early: true, lang: 'ru' },
+    set: { keep: true, back: true, now: true, early: true, pan: false, lang: 'ru' },
     loaded: false,
     trip: null, // последний шаг, пока маршрут идёт
     demo: false,
@@ -28,7 +28,9 @@ if (!host[KEY]) {
     inSettings: false, // или настройки
     inMap: false, // или карта с телефона
     map: false, // телефон держит карту открытой
-    mapLeft: false, // с карты ушли сами: не открывать её снова
+    mapLeft: false, // с карты ушли свайпом: сразу её не открывать
+    view: 'map', // что смотрели последним, карту или стрелки: туда и возвращаться
+    toRoute: false, // карта закрылась сама: показать стрелки
     off: null, // сдвиг времени и 12/24 часа с телефона
     h24: true,
     aliveAt: 0
@@ -44,7 +46,7 @@ const TEXT = {
     trip: 'Маршрут идёт', map: 'Карта Яндекса', mapWait: 'Открываю карту на телефоне', mapGet: 'Получаю снимок', mapBad: 'Снимок не показался', toRoute: 'К маршруту', demo: 'Показать демо', settings: 'Настройки', done: 'Готово',
     then: 'затем', end: 'Маршрут завершён', now: 'Сейчас',
     setKeep: 'Не гасить экран в пути', setBack: 'Возвращаться к маршруту', setNow: '«Сейчас» у поворота',
-    setEarly: 'Раннее предупреждение', setLang: 'Язык', langName: 'Русский',
+    setEarly: 'Раннее предупреждение', setPan: 'Двигать карту пальцем', setLang: 'Язык', langName: 'Русский',
     demoTag: 'Демо', left: 'ещё ',
     right: 'Поверните направо', leftTurn: 'Поверните налево на Садовую улицу', uturn: 'Развернитесь', finish: 'Почти на месте'
   },
@@ -55,7 +57,7 @@ const TEXT = {
     trip: 'On the way', map: 'Yandex map', mapWait: 'Opening the map on the phone', mapGet: 'Getting the picture', mapBad: 'Can’t show the picture', toRoute: 'Directions', demo: 'Show a demo', settings: 'Settings', done: 'Done',
     then: 'then', end: 'You have arrived', now: 'Now',
     setKeep: 'Keep the screen on', setBack: 'Return to directions', setNow: '"Now" at the turn',
-    setEarly: 'Warn earlier at speed', setLang: 'Language', langName: 'English',
+    setEarly: 'Warn earlier at speed', setPan: 'Drag the map', setLang: 'Language', langName: 'English',
     demoTag: 'Demo', left: 'left ',
     right: 'Turn right', leftTurn: 'Turn left onto Garden Street', uturn: 'Make a U-turn', finish: 'Almost there'
   }
@@ -72,7 +74,7 @@ export function loadSettings(done) {
     storage.get({
       key: 'settings',
       success: (v) => {
-        try { const s = JSON.parse(v); ['keep', 'back', 'now', 'early'].forEach((k) => { G.set[k] = s[k] !== false }); G.set.lang = s.lang === 'en' ? 'en' : 'ru' } catch (e) {}
+        try { const s = JSON.parse(v); ['keep', 'back', 'now', 'early'].forEach((k) => { G.set[k] = s[k] !== false }); G.set.pan = s.pan === true; G.set.lang = s.lang === 'en' ? 'en' : 'ru' } catch (e) {}
         done()
       },
       fail: done
@@ -228,7 +230,7 @@ export function openLink(page) {
         if (m.t === 'nav') { G.trip = m; remember(m) }
         else if (m.t === 'idle' || m.t === 'end') G.trip = null
         else if (m.t === 'map') {
-          if (m.on && !G.map) G.mapLeft = false
+          if (m.on && !G.map) { G.mapLeft = false; G.view = 'map' }
           G.map = !!m.on
         }
         page.onMsg(m)

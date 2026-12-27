@@ -36,6 +36,7 @@ import router from '@system.router'
 import { G, t, loadSettings, keepOn, buzz, clockText, openLink, alive, level, phrase, covered } from '../../common/shared.js'
 
 const RETURN_MS = 10000
+const MAP_RETURN_MS = 5000 // с карты уходят и случайно: она возвращается быстрее
 const S = { link: null, timer: null, backAt: 0, step: '', close: 0 }
 
 export default {
@@ -63,6 +64,8 @@ export default {
     if (G.trip) this.showTrip(G.trip, true); else this.show('idle')
     // Карту включили, пока был открыт маршрут: он закрылся, чтобы показать её
     if (G.map && !G.mapLeft) setTimeout(() => this.openMap(), 50)
+    else if (G.toRoute && G.trip) setTimeout(() => this.go(), 50)
+    G.toRoute = false
   },
 
   onDestroy() {
@@ -93,6 +96,11 @@ export default {
     if (covered()) return
     this.put('clock', clockText())
     alive(S.link)
+    if (this.map && G.view === 'map') {
+      keepOn(true)
+      if (G.set.back && Date.now() - S.backAt > MAP_RETURN_MS) this.openMap()
+      return
+    }
     if (!G.trip) return
     keepOn(true)
     if (this.state === 'trip' && G.set.back && Date.now() - S.backAt > RETURN_MS) this.go()
@@ -115,7 +123,10 @@ export default {
       const near = level(m)
       const news = step !== S.step || near > S.close
       // Маршрут только начался или подошёл манёвр: показать его
-      if (this.state !== 'trip' || (news && G.set.back)) { this.go(); return }
+      if (this.state !== 'trip' || (news && G.set.back)) {
+        if (this.map && G.view === 'map') this.openMap(); else this.go()
+        return
+      }
       this.showTrip(m, false)
     } else if (m.t === 'idle' || m.t === 'end') {
       keepOn(false)
@@ -140,6 +151,7 @@ export default {
 
   onMain() {
     if (this.state !== 'trip') G.demo = true
+    G.view = 'route'
     this.go()
   },
 
@@ -147,6 +159,7 @@ export default {
     if (covered()) return
     G.inMap = true
     G.mapLeft = false
+    G.view = 'map'
     if (S.link) S.link.stop()
     try { router.push({ uri: '/map' }) } catch (e) { G.inMap = false }
   },

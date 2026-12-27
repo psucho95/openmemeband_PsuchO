@@ -26,7 +26,7 @@ import { G, t, keepOn, quiet, buzz, openLink, alive, decode } from '../../common
 
 const S = { link: null, timer: null, n: 0, parts: [], got: 0, slot: 0, files: [], shown: null, wait: null, down: null, last: null, dotTimer: null, any: false, seenAt: 0, hidden: false }
 const SHOW_MS = 1500 // дольше этого показа не ждём: событие complete может и не прийти
-const SWIPE_PX = 14
+const SWIPE_PX = 20
 
 export default {
   private: { low: '', up: '', note: '', dot: false, dotX: 0, dotY: 0 },
@@ -74,7 +74,7 @@ export default {
 
   onMsg(m) {
     if (m.t === 'mf') this.piece(m)
-    else if (m.t === 'map') { if (m.on) this.tell(true); else this.leave() }
+    else if (m.t === 'map') { if (m.on) this.tell(true); else { G.toRoute = true; this.leave() } }
     else if (m.t === 'nav') { if (m.v) buzz(m.v) }
     else if (m.t === 'end') { if (m.v) buzz(m.v) }
   },
@@ -162,7 +162,10 @@ export default {
     const b = this.point(e) || S.last
     S.down = null
     if (!a || !b || !S.any || !S.link) return
-    if (Math.abs(b.x - a.x) < SWIPE_PX && Math.abs(b.y - a.y) < SWIPE_PX) S.link.send({ t: 'mt', x: a.x, y: a.y })
+    const tap = Math.abs(b.x - a.x) < SWIPE_PX && Math.abs(b.y - a.y) < SWIPE_PX
+    // Сдвиг уводит карту от машины, поэтому по умолчанию работают только нажатия
+    if (!tap && !G.set.pan) return
+    if (tap) S.link.send({ t: 'mt', x: a.x, y: a.y })
     else S.link.send({ t: 'ms', x: a.x, y: a.y, x1: b.x, y1: b.y, d: Date.now() - a.at })
     // Ответ карты придёт со следующим снимком, а точка сразу показывает, что касание принято
     this.dotX = b.x - 22

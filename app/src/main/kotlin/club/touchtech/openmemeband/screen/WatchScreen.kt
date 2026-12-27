@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Base64
 import club.touchtech.openmemeband.BuildConfig
@@ -14,6 +15,7 @@ import club.touchtech.openmemeband.diagnostics.LogBook
 import club.touchtech.openmemeband.features.BandAppLink
 import club.touchtech.openmemeband.features.MapsNavigation
 import club.touchtech.openmemeband.protocol.features.PictureStream
+import club.touchtech.openmemeband.protocol.features.RouteGuard
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +48,10 @@ class WatchScreen(
         val app: String = "",
         val density: Int = DENSITIES[1],
         val error: String? = null,
+        /** The hidden screen starts and stops with the trip. */
+        val auto: Boolean = true,
+        /** A Yandex app is guiding right now. */
+        val trip: Boolean = false,
         /** The watch has the map page open. */
         val watching: Boolean = false,
         val pictures: Int = 0,
@@ -55,11 +61,27 @@ class WatchScreen(
         val picture: ByteArray? = null,
     )
 
-    private val _state = MutableStateFlow(State())
+    private val saved = context.getSharedPreferences("watch_screen", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(State(auto = saved.getBoolean("auto", true), density = saved.getInt("density", DENSITIES[1])))
     val state: StateFlow<State> = _state.asStateFlow()
 
     @Volatile private var service: IShellScreen? = null
     private var loop: Job? = null
+    private var guard: Job? = null
+
+    /** Opening and closing the hidden screen, one after the other. */
+    private val doors = Dispatchers.IO.limitedParallelism(1)
+
+    /** Stopped by hand or failed: not again before the next trip. */
+    @Volatile private var skip = false
+
+    /** The map went back to the phone because somebody opened it there: only a dark phone screen brings it back. */
+    @Volatile private var yielded = false
+    @Volatile private var triedAt = 0L
+    @Volatile private var changedAt = 0L
+
+    /** The phone's page is open and wants the picture too. */
+    @Volatile var preview = false
     private var number = 0
 
     @Volatile private var waiting: Pair<Int, CompletableDeferred<JSONObject>>? = null
@@ -73,7 +95,7 @@ class WatchScreen(
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             if (binder == null || !binder.pingBinder()) return fail("Shizuku returned nothing")
             service = IShellScreen.Stub.asInterface(binder)
-            if (_state.value.stage == Stage.STARTING) scope.launch(Dispatchers.IO) { begin() }
+            if (_state.value.stage == Stage.STARTING) scope.launch(doors) { begin() }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -111,7 +133,56 @@ class WatchScreen(
 
     fun choose(app: String) = restartWith { it.copy(app = app) }
 
-    fun density(dpi: Int) = restartWith { it.copy(density = dpi) }
+    fun density(dpi: Int) {
+        saved.edit().putInt("density", dpi).apply()
+        restartWith { it.copy(density = dpi) }
+    }
+
+    fun auto(on: Boolean) {
+        saved.edit().putBoolean("auto", on).apply()
+        skip = false
+        _state.update { it.copy(auto = on) }
+    }
+
+    /** By hand from the phone's page. */
+    fun startNow() {
+        skip = false
+        yielded = false
+        start()
+    }
+
+    fun stopNow() {
+        skip = true
+        stop()
+    }
+
+    /** What a map app's trip notification does. */
+    fun onMap(app: String, news: MapsNavigation.MapNews) {
+        if (app !in APPS) return
+        if (news == MapsNavigation.MapNews.GONE) {
+            _state.update { it.copy(trip = false) }
+            // While the map is on the hidden screen the guard decides whether that was the end.
+            if (!busy()) tripOver()
+            return
+        }
+        if (!_state.value.trip) _state.update { it.copy(trip = true) }
+        // A step in the notification means Yandex isn't in front on the phone: it was left, or the phone's screen is off.
+        if (news != MapsNavigation.MapNews.STEP || !_state.value.auto || skip || busy()) return
+        if (yielded && context.getSystemService(PowerManager::class.java).isInteractive) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - triedAt < RETRY_MS || !connection.isReady || (link.installed(MapsNavigation.NAV_APP)?.versionCode ?: 0) < APP_VERSION) return
+        triedAt = now
+        yielded = false
+        _state.update { it.copy(app = app) }
+        start()
+    }
+
+    private fun busy() = _state.value.stage == Stage.STARTING || _state.value.stage == Stage.RUNNING
+
+    private fun tripOver() {
+        skip = false
+        yielded = false
+    }
 
     private fun restartWith(change: (State) -> State) {
         val running = _state.value.stage == Stage.RUNNING
@@ -123,10 +194,10 @@ class WatchScreen(
     fun start() {
         refresh()
         if (_state.value.stage != Stage.READY) return
-        _state.update { State(stage = Stage.STARTING, app = it.app, density = it.density) }
+        _state.update { State(stage = Stage.STARTING, app = it.app, density = it.density, auto = it.auto, trip = it.trip) }
         LogBook.i("Hidden screen: starting")
         if (service?.asBinder()?.pingBinder() == true) {
-            scope.launch(Dispatchers.IO) { begin() }
+            scope.launch(doors) { begin() }
         } else {
             runCatching { Shizuku.bindUserService(args, binding) }.onFailure { fail(it.message ?: it.javaClass.simpleName) }
         }
@@ -139,12 +210,14 @@ class WatchScreen(
     fun stop() {
         loop?.cancel()
         loop = null
+        guard?.cancel()
+        guard = null
         waiting = null
         val was = _state.value.stage
         if (was == Stage.RUNNING || was == Stage.STARTING) {
             tell(false)
             val s = service
-            scope.launch(Dispatchers.IO) { runCatching { s?.stop() } }
+            scope.launch(doors) { runCatching { s?.stop() } }
             LogBook.i("Hidden screen: stopped after ${_state.value.pictures} pictures, ${_state.value.lost} lost")
             _state.update { it.copy(stage = Stage.READY, watching = false, picture = null) }
         }
@@ -153,6 +226,7 @@ class WatchScreen(
 
     private fun fail(why: String) {
         LogBook.w("Hidden screen: $why")
+        skip = true
         stop()
         _state.update { it.copy(error = why) }
     }
@@ -166,7 +240,37 @@ class WatchScreen(
         _state.update { it.copy(stage = Stage.RUNNING) }
         tell(true)
         link.open(MapsNavigation.NAV_APP)
+        changedAt = SystemClock.elapsedRealtime()
         loop = scope.launch(Dispatchers.IO) { stream(s) }
+        guard = scope.launch(Dispatchers.IO) { watch(s, now.app, now.trip) }
+    }
+
+    /** Gives the map back to the phone once the trip is over, it's opened there, or the watch is gone. */
+    private suspend fun watch(s: IShellScreen, app: String, onRoute: Boolean) {
+        val rules = RouteGuard(SystemClock.elapsedRealtime(), onRoute)
+        var linkedAt = SystemClock.elapsedRealtime()
+        var before = ""
+        while (_state.value.stage == Stage.RUNNING) {
+            delay(CHECK_MS)
+            val seen = runCatching { s.look(app) }.getOrDefault("")
+            val now = SystemClock.elapsedRealtime()
+            val notice = _state.value.trip
+            if ("$seen $notice" != before) {
+                before = "$seen $notice"
+                LogBook.i("Hidden screen: map is $seen, trip notification $notice")
+            }
+            if (connection.isReady) linkedAt = now
+            val place = RouteGuard.Place.entries.firstOrNull { it.name == seen.removeSuffix("+") } ?: RouteGuard.Place.UNKNOWN
+            val verdict = rules.check(now, notice, seen.endsWith("+"), place, now - changedAt)
+            if (verdict == RouteGuard.Verdict.KEEP && now - linkedAt < NO_WATCH_MS) continue
+            LogBook.i("Hidden screen: closing, $verdict")
+            // Not from inside this job: stop() cancels it.
+            scope.launch {
+                if (verdict == RouteGuard.Verdict.ENDED) tripOver() else yielded = true
+                stop()
+            }
+            return
+        }
     }
 
     /** The map page opens and closes with this. */
@@ -182,6 +286,12 @@ class WatchScreen(
             if (_state.value.watching && SystemClock.elapsedRealtime() - seenAt > GONE_MS) _state.update { it.copy(watching = false) }
             val watching = _state.value.watching && connection.isReady
             val now = System.currentTimeMillis()
+            // Nobody is looking: no pictures are taken at all.
+            if (!watching && !preview) {
+                changedAt = SystemClock.elapsedRealtime()
+                delay(300)
+                continue
+            }
             // Without the watch the phone's page still shows what happens on the hidden screen.
             if (!watching && now - previewAt < PREVIEW_MS) {
                 delay(300)
@@ -199,6 +309,7 @@ class WatchScreen(
                 continue
             }
             previewAt = now
+            if (!again || !watching) changedAt = SystemClock.elapsedRealtime()
             if (!watching) {
                 _state.update { it.copy(picture = picture) }
                 continue
@@ -270,6 +381,11 @@ class WatchScreen(
         /** Dots per inch: more makes everything larger and shows less. */
         val DENSITIES = listOf(160, 200, 250)
         private const val START_TIMEOUT_MS = 15_000L
+        /** The Navigate build that can show pictures. */
+        private const val APP_VERSION = 1008
+        private const val CHECK_MS = 5_000L
+        private const val RETRY_MS = 5_000L
+        private const val NO_WATCH_MS = 60_000L
         private const val GONE_MS = 20_000L
         private const val LOST_MS = 9_000L
         private const val PREVIEW_MS = 1_500L

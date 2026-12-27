@@ -90,7 +90,10 @@ class FeatureHub(private val context: Context, private val manager: BandManager)
     val storage = StorageLeft(connection, scope) { bandSettings.awaitConnectReads() }
     val bandApps = BandAppLink(connection, scope, files.apps)
     val navigation = MapsNavigation(context, bandApps, connection, scope, current)
-    val watchScreen = WatchScreen(context, bandApps, connection, scope).also { screen -> navigation.onOther = screen::onMessage }
+    val watchScreen = WatchScreen(context, bandApps, connection, scope).also { screen ->
+        navigation.onOther = screen::onMessage
+        navigation.onMap = screen::onMap
+    }
     val qrCodes = QrCodes(context, bandApps, scope)
     val health = HealthHub(context, connection, scope)
     val calendar = CalendarFeed(context, connection, scope, current)

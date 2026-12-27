@@ -23,4 +23,8 @@
     <string name="screen_stats">Кадров: %1$d\nПотеряно: %2$d\nПоследний: %3$.1f КБ\nза %4$.1f с</string>
     <string name="screen_refused">часы получили снимок, но не смогли показать (%1$s)</string>
     <string name="screen_no_answer">часы не ответили на снимок</string>
+    <string name="screen_auto">Только во время маршрута</string>
+    <string name="screen_auto_sub">В пути Яндекс уходит на часы, когда вы его сворачиваете или гасите телефон. Возвращается, когда маршрут закончен или вы открыли его здесь</string>
+    <string name="screen_auto_ready">Готово. Начните маршрут в Яндексе, потом сверните его или погасите телефон.</string>
+    <string name="screen_trip">Маршрут идёт. Сверните Яндекс или погасите телефон, и карта уйдёт на часы.</string>
 </resources>

@@ -23,4 +23,8 @@
     <string name="screen_stats">Pictures: %1$d\nLost: %2$d\nLast: %3$.1f KB\nin %4$.1f s</string>
     <string name="screen_refused">the watch got the picture but couldn’t show it (%1$s)</string>
     <string name="screen_no_answer">the watch didn’t answer to the picture</string>
+    <string name="screen_auto">Only during directions</string>
+    <string name="screen_auto_sub">Yandex goes to the watch when you leave it or lock the phone on a trip, and back when the trip ends or you open it here</string>
+    <string name="screen_auto_ready">Ready. Start directions in Yandex, then leave it or lock the phone.</string>
+    <string name="screen_trip">On a trip. Leave Yandex or lock the phone and the map goes to the watch.</string>
 </resources>
