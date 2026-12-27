@@ -581,7 +581,14 @@ class MapsNavigation(
         val png = java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         bmp.recycle()
         val body = android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP)
-        if (link.send(NAV_APP, JSONObject().put("t", "pic").put("k", key).put("s", style).put("b", body).toString())) pictures++
+        fun message(part: String) = JSONObject().put("t", "pic").put("k", key).put("s", style).put("b", part)
+        val sent = if ((bandApp()?.versionCode ?: 0) >= PIECES_APP_MIN_VERSION) {
+            val parts = body.chunked(PIECE_CHARS)
+            parts.withIndex().all { (i, part) -> link.send(NAV_APP, message(part).put("i", i).put("c", parts.size).toString()) }
+        } else {
+            link.send(NAV_APP, message(body).toString())
+        }
+        if (sent) pictures++
     }
 
     /** Plays [cue] on the band right now so the user can feel each turn pattern from settings. */
@@ -794,6 +801,9 @@ class MapsNavigation(
 
         /** Navigate build 1003 (Redmi Watch 6): says `alive` while it's open. */
         private const val ALIVE_APP_MIN_VERSION = 1003
+        /** Takes pictures in pieces of [PIECE_CHARS], a size known to arrive on a Redmi Watch 6. */
+        private const val PIECES_APP_MIN_VERSION = 1011
+        private const val PIECE_CHARS = 1200
         private const val ALIVE_MS = 20_000L
 
         /** Navigate build 1004: takes finer outlines and asks for pictures. */

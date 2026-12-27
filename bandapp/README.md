@@ -68,7 +68,7 @@ Seen on a Band 10 (firmware 3.2.7, Vela 3.6.1, API level 2):
 | phone → band | `nav` (plus fork) | `c`: 0 far from the turn, 1 soon, 2 now, by time rather than distance (`TurnAhead.kt`) |
 | band → phone | `hello`, `set` (build 1006) | The watch's settings the phone needs: `early` 0 or 1 (warn earlier at speed), `lang` `ru` or `en` (for the phone's demo) |
 | band → phone | `pic` (build 1004) | Asks for the smooth picture `k` in style `s`: `w` white, `g` green, `n` small |
-| phone → band | `pic` (build 1004) | `k`, `s` and `b`, the PNG in base64. The app saves it to a file and shows that |
+| phone → band | `pic` (build 1004) | `k`, `s` and `b`, the PNG in base64, from build 1011 as piece `i` of `c`. The app saves it to a file and shows that |
 | band → phone | `ok` / `alive` (build 1003) | Got a new picture / still open, about every 9 s: silence during a trip means the app was closed, and the phone opens it again at the next turn |
 
 Navigate 0.1.0 also took a PNG and showed it as a `data:` URI image, which froze the Band 10. Don't load images sent from the phone that way.

@@ -105,6 +105,7 @@ export default {
   onDestroy() {
     if (S.timer) clearInterval(S.timer)
     if (S.exitTimer) clearTimeout(S.exitTimer)
+    if (S.okTimer) { clearTimeout(S.okTimer); S.okTimer = null }
     if (S.demo) { clearInterval(S.demo); clearTimeout(S.demo); S.demo = null }
     if (S.link) S.link.stop()
     quiet()
@@ -172,6 +173,10 @@ export default {
     const pic = this.file(S.key, style)
     const nextPic = this.file(S.next, 'n')
     this.put('pic', pic)
+    // Часы могут и не сообщить, что картинка показалась. Ошибки нет - значит, контур под ней уже лишний
+    if (pic && !G.demo && !G.imageOk && !S.okTimer) {
+      S.okTimer = setTimeout(() => { S.okTimer = null; if (!G.imageBad) this.onPicture() }, 1200)
+    }
     this.put('nextPic', nextPic)
     this.outline('rects', pic && (G.demo || G.imageOk) ? '' : S.key, false)
     this.outline('nextRects', nextPic && (G.demo || G.imageOk) ? '' : S.next, true)

@@ -140,15 +140,24 @@ function bytes(s) {
   return out
 }
 
-// Гладкую картинку манёвра телефон присылает по просьбе; показать её можно только файлом
+// Гладкую картинку манёвра телефон присылает по просьбе, с версии 1011 кусками; показать её можно только файлом
+const parts = {}
 export function savePicture(m, done) {
   if (!m.k || !m.s || !m.b) return
   const id = m.k + '_' + m.s
-  const uri = 'internal://files/nav_' + id + '.png'
+  let body = m.b
+  if (m.c > 1) {
+    const p = parts[id] && parts[id].length === m.c ? parts[id] : (parts[id] = new Array(m.c).fill(''))
+    p[m.i] = m.b
+    if (p.some((x) => !x)) return
+    body = p.join('')
+    delete parts[id]
+  }
+  const uri = 'internal://files/turn_' + id + '.png'
   try {
     file.writeArrayBuffer({
       uri,
-      buffer: bytes(m.b).buffer,
+      buffer: bytes(body), // именно Uint8Array: ArrayBuffer часы не принимают
       success: () => { G.files[id] = uri; done() },
       fail: () => { G.imageBad = true }
     })
