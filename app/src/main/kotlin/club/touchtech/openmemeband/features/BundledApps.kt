@@ -21,6 +21,9 @@ object BundledApps {
     /** QR codes (bandapp/qr). */
     const val QR_ASSET = "bandapps/omb-qr.rpk"
 
+    /** Yandex Maps from the hidden screen (bandapp/map). */
+    const val MAP_ASSET = "bandapps/omb-map.rpk"
+
     private val loaded = java.util.concurrent.ConcurrentHashMap<String, Result<BundledApp?>>()
 
     /** The bundled Navigate, or null when this build has none. Reads the asset once; call off the main thread. */
@@ -28,6 +31,9 @@ object BundledApps {
 
     /** The bundled QR codes app, or null when this build has none. Call off the main thread. */
     fun qr(context: Context): BundledApp? = get(context, QR_ASSET)
+
+    /** The bundled map app, or null when this build has none. Call off the main thread. */
+    fun map(context: Context): BundledApp? = get(context, MAP_ASSET)
 
     private fun get(context: Context, asset: String): BundledApp? =
         loaded.getOrPut(asset) { runCatching { load(context, asset) } }.getOrNull()

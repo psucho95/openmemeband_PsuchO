@@ -1,0 +1,39 @@
+{
+  "package": "club.touchtech.openmemeband.map",
+  "name": "Карта",
+  "versionName": "0.1.0",
+  "versionCode": 1,
+  "minPlatformVersion": 1000,
+  "minAPILevel": 1,
+  "icon": "/common/logo.png",
+  "deviceTypeList": [
+    "watch"
+  ],
+  "features": [
+    { "name": "system.interconnect" },
+    { "name": "system.brightness" },
+    { "name": "system.app" },
+    { "name": "system.router" },
+    { "name": "system.file" }
+  ],
+  "config": {
+    "designWidth": 432,
+    "logLevel": "error"
+  },
+  "router": {
+    "entry": "pages/index",
+    "pages": {
+      "pages/index": {
+        "component": "index",
+        "path": "/"
+      },
+      "pages/map": {
+        "component": "map",
+        "path": "/map"
+      }
+    }
+  },
+  "display": {
+    "backgroundColor": "#000000"
+  }
+}

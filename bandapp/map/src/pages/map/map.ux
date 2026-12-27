@@ -19,21 +19,22 @@
 <script>
 // Карта с телефона: он держит Яндекс Карты на невидимом экране размером с этот и шлёт его снимки (mf)
 // по одному, следующий только после ответа ma. Касания уходят обратно (mt, ms).
-// Свайп слева направо занят системой: он возвращает на главный экран.
+// Свайп слева направо занят системой: он приводит на экран под картой, и тот вернёт карту сам.
 import router from '@system.router'
 import file from '@system.file'
-import { G, t, keepOn, quiet, buzz, openLink, alive, decode } from '../../common/shared.js'
+import { G, keepOn, openLink, decode } from '../../common/shared.js'
 
 const S = { link: null, timer: null, n: 0, parts: [], got: 0, slot: 0, files: [], shown: null, wait: null, down: null, last: null, dotTimer: null, any: false, seenAt: 0, hidden: false }
 const SHOW_MS = 1500 // дольше этого показа не ждём: событие complete может и не прийти
 const SWIPE_PX = 20
+const WAIT = 'Открываю карту на телефоне'
 
 export default {
   private: { low: '', up: '', note: '', dot: false, dotX: 0, dotY: 0 },
 
   onInit() {
     Object.assign(S, { n: 0, parts: [], got: 0, slot: 0, files: [], shown: null, wait: null, down: null, last: null, dotTimer: null, any: false, seenAt: Date.now(), hidden: false })
-    this.note = t('mapWait')
+    this.note = WAIT
     S.link = openLink(this)
     this.tell(true)
     S.timer = setInterval(() => this.tick(), 3000)
@@ -56,27 +57,22 @@ export default {
     if (S.wait) clearTimeout(S.wait)
     if (S.dotTimer) clearTimeout(S.dotTimer)
     if (S.link) S.link.stop()
-    quiet()
     S.files.forEach((u) => this.drop(u))
-    if (!G.trip) keepOn(false)
   },
 
   // f: снимок нужен, даже если на карте ничего не изменилось
   tell(on) { if (S.link) S.link.send({ t: 'mv', on: on ? 1 : 0, f: on && !S.any ? 1 : 0 }) },
 
   tick() {
-    alive(S.link)
     keepOn(true)
     if (!S.hidden) this.tell(true)
   },
 
-  online(on) { this.note = on ? (S.any ? '' : t('mapWait')) : t('off') },
+  online(on) { this.note = on ? (S.any ? '' : WAIT) : 'Нет связи' },
 
   onMsg(m) {
     if (m.t === 'mf') this.piece(m)
-    else if (m.t === 'map') { if (m.on) this.tell(true); else { G.toRoute = true; this.leave() } }
-    else if (m.t === 'nav') { if (m.v) buzz(m.v) }
-    else if (m.t === 'end') { if (m.v) buzz(m.v) }
+    else if (m.t === 'map') { if (m.on) this.tell(true); else this.leave() }
   },
 
   leave() { try { router.back() } catch (e) {} },
@@ -88,7 +84,7 @@ export default {
     S.parts[m.i] = decode(m.b || '')
     S.got++
     // Пока на экране пусто, видно, что снимок идёт
-    if (!S.any) this.note = t('mapGet') + ' ' + S.got + '/' + m.c
+    if (!S.any) this.note = 'Получаю снимок ' + S.got + '/' + m.c
     if (S.got < m.c) return
     const size = S.parts.reduce((a, p) => a + p.length, 0)
     const all = new Uint8Array(size)
@@ -121,7 +117,7 @@ export default {
   },
 
   bad(n, started, why) {
-    if (!S.any) this.note = t('mapBad') + ' (' + why + ')'
+    if (!S.any) this.note = 'Снимок не показался (' + why + ')'
     if (S.link) S.link.send({ t: 'ma', n, ok: 0, w: Date.now() - started, e: why })
   },
 
@@ -164,7 +160,7 @@ export default {
     if (!a || !b || !S.any || !S.link) return
     const tap = Math.abs(b.x - a.x) < SWIPE_PX && Math.abs(b.y - a.y) < SWIPE_PX
     // Сдвиг уводит карту от машины, поэтому по умолчанию работают только нажатия
-    if (!tap && !G.set.pan) return
+    if (!tap && !G.pan) return
     if (tap) S.link.send({ t: 'mt', x: a.x, y: a.y })
     else S.link.send({ t: 'ms', x: a.x, y: a.y, x1: b.x, y1: b.y, d: Date.now() - a.at })
     // Ответ карты придёт со следующим снимком, а точка сразу показывает, что касание принято

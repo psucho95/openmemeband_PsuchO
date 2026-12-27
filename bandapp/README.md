@@ -69,11 +69,6 @@ Seen on a Band 10 (firmware 3.2.7, Vela 3.6.1, API level 2):
 | band → phone | `hello`, `set` (build 1006) | The watch's settings the phone needs: `early` 0 or 1 (warn earlier at speed), `lang` `ru` or `en` (for the phone's demo) |
 | band → phone | `pic` (build 1004) | Asks for the smooth picture `k` in style `s`: `w` white, `g` green, `n` small |
 | phone → band | `pic` (build 1004) | `k`, `s` and `b`, the PNG in base64. The app saves it to a file and shows that |
-| phone → band | `map` (build 1007) | `on` 1 while the phone keeps Yandex Maps open on a hidden screen the size of the watch's: the map page opens; 0 closes it |
-| band → phone | `mv` (build 1007) | The map page is open (`on` 1, every 3 s) or closed (0). `f` 1: it has no picture yet |
-| phone → band | `mf` (build 1007) | Piece `i` of `c` of picture `n`: `b`, base64 of a JPEG; every piece is a multiple of 4 characters. One picture at a time |
-| band → phone | `ma` (build 1007) | Picture `n` is on the screen (`ok` 1) or can't be shown (0); `w` ms to write and show it |
-| band → phone | `mt`, `ms` (build 1007) | A tap at `x`, `y`; a swipe from there to `x1`, `y1` in `d` ms |
 | band → phone | `ok` / `alive` (build 1003) | Got a new picture / still open, about every 9 s: silence during a trip means the app was closed, and the phone opens it again at the next turn |
 
 Navigate 0.1.0 also took a PNG and showed it as a `data:` URI image, which froze the Band 10. Don't load images sent from the phone that way.
@@ -105,3 +100,17 @@ Two layouts, both handled in `MapsNavigation.kt`:
 - **Older**: distance in the title, road in the text, "13 min · 4.6 km · 11:55 ETA" in the sub-text.
 
 Either way the turn is only in the large icon.
+
+## Map (`club.touchtech.openmemeband.map`)
+
+Yandex Maps from the phone's hidden screen, on its own: Navigate knows nothing about it. During a trip the phone uses one or the other.
+
+| Direction | `t` | Fields |
+| --- | --- | --- |
+| band → phone | `hello` | App opened; answered with `welcome`, then `map` |
+| phone → band | `map` | `on` 1 while the phone keeps the map open on a hidden screen the size of the watch's: the map page opens; 0 closes the app. `p` 1: drags count too |
+| band → phone | `mv` | The map page is open (`on` 1, every 3 s) or closed (0). `f` 1: it has no picture yet |
+| phone → band | `mf` | Piece `i` of `c` of picture `n`: `b`, base64 of a JPEG; every piece is a multiple of 4 characters. One picture at a time |
+| band → phone | `ma` | Picture `n` is on the screen (`ok` 1) or can't be shown (0); `w` ms to write and show it |
+| band → phone | `mt`, `ms` | A tap at `x`, `y`; a swipe from there to `x1`, `y1` in `d` ms |
+| band → phone | `bye` | Closed with the button: no map for the rest of this trip |

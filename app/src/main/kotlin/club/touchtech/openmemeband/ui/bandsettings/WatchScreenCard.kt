@@ -36,13 +36,10 @@ import club.touchtech.openmemeband.ui.components.PillStyle
 import club.touchtech.openmemeband.ui.components.SwitchListRow
 import club.touchtech.openmemeband.ui.theme.Omb
 
-/** The Navigate build that has the map page. */
-internal const val WATCH_SCREEN_APP_VERSION = 1009
-
 /** Yandex Maps itself on the watch: what's missing, start and stop, and how fast the pictures go. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun WatchScreenCard(screen: WatchScreen, appReady: Boolean, resume: Any?) {
+internal fun WatchScreenCard(screen: WatchScreen, have: Int?, shipped: Int?, busy: Boolean, onInstall: () -> Unit, resume: Any?) {
     val c = Omb.colors
     val s by screen.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -64,7 +61,7 @@ internal fun WatchScreenCard(screen: WatchScreen, appReady: Boolean, resume: Any
                     s.stage == Stage.NO_SHIZUKU -> R.string.screen_no_shizuku
                     s.stage == Stage.NOT_RUNNING -> R.string.screen_not_running
                     s.stage == Stage.NOT_ALLOWED -> R.string.screen_not_allowed
-                    !appReady -> R.string.screen_update_app
+                    have == null -> R.string.screen_no_map_app
                     s.stage == Stage.STARTING -> R.string.screen_starting
                     s.stage == Stage.RUNNING && s.watching -> R.string.screen_watching
                     s.stage == Stage.RUNNING -> R.string.screen_running
@@ -85,11 +82,20 @@ internal fun WatchScreenCard(screen: WatchScreen, appReady: Boolean, resume: Any
                 })
                 Stage.NOT_ALLOWED -> PillButton(stringResource(R.string.alerts_allow), screen::allow)
                 // With the switch on, pictures are only taken on a trip.
-                Stage.READY -> if (!s.auto || s.trip) PillButton(stringResource(R.string.screen_start), screen::startNow, enabled = apps.isNotEmpty())
+                Stage.READY -> if (have != null && (!s.auto || s.trip)) PillButton(stringResource(R.string.screen_start), screen::startNow, enabled = apps.isNotEmpty())
                 Stage.STARTING, Stage.RUNNING -> PillButton(stringResource(R.string.screen_stop), screen::stopNow)
             }
         }
-        SwitchListRow(stringResource(R.string.screen_auto), stringResource(R.string.screen_auto_sub), checked = s.auto) { on -> screen.auto(on) }
+        if (shipped != null && (have ?: 0) < shipped) {
+            PillButton(stringResource(if (have == null) R.string.screen_install else R.string.screen_update), onInstall, enabled = !busy)
+        }
+        Text(stringResource(R.string.screen_on_trip), style = Omb.text.rowSub, color = c.text)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton(stringResource(R.string.screen_mode_steps), { screen.auto(false) }, style = if (s.auto) PillStyle.TONAL else PillStyle.FILLED)
+            PillButton(stringResource(R.string.screen_mode_map), { screen.auto(true) }, style = if (s.auto) PillStyle.FILLED else PillStyle.TONAL)
+        }
+        Text(stringResource(if (s.auto) R.string.screen_auto_sub else R.string.screen_steps_sub), style = Omb.text.meta, color = c.textSecondary)
+        SwitchListRow(stringResource(R.string.screen_pan), checked = s.pan) { on -> screen.pan(on) }
         if (s.stage == Stage.READY || s.stage == Stage.RUNNING) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val sizes = listOf(R.string.screen_small, R.string.screen_medium, R.string.screen_large)

@@ -48,6 +48,7 @@ import club.touchtech.openmemeband.data.LinkState
 import club.touchtech.openmemeband.features.BundledApp
 import club.touchtech.openmemeband.features.FileJob
 import club.touchtech.openmemeband.features.MapsNavigation
+import club.touchtech.openmemeband.screen.WatchScreen
 import club.touchtech.openmemeband.features.NotificationForwarder
 import club.touchtech.openmemeband.features.UnitSystem
 import club.touchtech.openmemeband.features.Units
@@ -93,6 +94,7 @@ fun NavigationScreen() {
     val status by viewModel.navigation.collectAsStateWithLifecycle()
     val apps by viewModel.bandApps.collectAsStateWithLifecycle()
     val bundled by files.bundledNav.collectAsStateWithLifecycle()
+    val bundledMap by files.bundledMap.collectAsStateWithLifecycle()
     val appsUnavailable by files.bandAppsUnavailable.collectAsStateWithLifecycle()
     val job by files.job.collectAsStateWithLifecycle()
     val jobFrom by files.jobFrom.collectAsStateWithLifecycle()
@@ -151,7 +153,16 @@ fun NavigationScreen() {
                 },
             )
         }
-        item { WatchScreenCard(viewModel.watchScreen, installed && (version ?: WATCH_SCREEN_APP_VERSION) >= WATCH_SCREEN_APP_VERSION, resume) }
+        item {
+            WatchScreenCard(
+                viewModel.watchScreen,
+                have = apps?.firstOrNull { it.packageName == WatchScreen.MAP_APP }?.versionCode,
+                shipped = bundledMap.takeUnless { appsUnavailable }?.manifest?.versionCode,
+                busy = working || link !is LinkState.Connected,
+                onInstall = { files.installBundled(bundledMap, Route.Navigation) },
+                resume = resume,
+            )
+        }
         item {
             RowGroup {
                 row {

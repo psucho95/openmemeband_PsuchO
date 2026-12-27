@@ -14,10 +14,14 @@ public class RouteGuard(private val startedAt: Long, private val onRoute: Boolea
     private var signalAt = -1L
     private var away = 0
 
+    /** The app was seen on the hidden screen: until then, the task list may just read differently on this phone. */
+    private var arrived = false
+
     /** [notice]: the trip's notification is up. [service]: the app has a foreground service. [stillMs]: how long the picture hasn't changed. */
     public fun check(now: Long, notice: Boolean, service: Boolean, place: Place, stillMs: Long): Verdict {
+        if (place == Place.HERE) arrived = true
         away = if (place == Place.ELSEWHERE || place == Place.GONE) away + 1 else 0
-        if (away >= AWAY_TIMES && now - startedAt > SETTLE_MS) return if (place == Place.GONE) Verdict.ENDED else Verdict.MOVED
+        if (arrived && away >= AWAY_TIMES && now - startedAt > SETTLE_MS) return if (place == Place.GONE) Verdict.ENDED else Verdict.MOVED
         if (notice || service) {
             signalAt = now
             return Verdict.KEEP

@@ -26,12 +26,6 @@
           <div class="{{ early ? 'swOn' : 'swOff' }}"><div class="knob"></div></div>
         </div>
       </list-item>
-      <list-item type="pan" class="item">
-        <div class="row" @click="flipPan">
-          <text class="rowText">{{ panText }}</text>
-          <div class="{{ pan ? 'swOn' : 'swOff' }}"><div class="knob"></div></div>
-        </div>
-      </list-item>
       <list-item type="lang" class="item">
         <div class="row" @click="flipLang">
           <text class="rowShort">{{ langTitle }}</text>
@@ -69,10 +63,10 @@ import router from '@system.router'
 import { G, t, saveSettings, forPhone, keepOn, openLink, alive } from '../../common/shared.js'
 
 const S = { link: null, timer: null }
-const NAMES = { keep: 'setKeep', back: 'setBack', now: 'setNow', early: 'setEarly', pan: 'setPan' }
+const NAMES = { keep: 'setKeep', back: 'setBack', now: 'setNow', early: 'setEarly' }
 
 export default {
-  private: { head: '', keepText: '', backText: '', nowText: '', earlyText: '', panText: '', keep: true, back: true, now: true, early: true, pan: false, langTitle: '', langName: '', done: '' },
+  private: { head: '', keepText: '', backText: '', nowText: '', earlyText: '', keep: true, back: true, now: true, early: true, langTitle: '', langName: '', done: '' },
 
   onInit() {
     this.fill()
@@ -110,7 +104,6 @@ export default {
   flipBack() { this.flip('back') },
   flipNow() { this.flip('now') },
   flipEarly() { this.flip('early') },
-  flipPan() { this.flip('pan') },
   flipLang() { G.set.lang = G.set.lang === 'ru' ? 'en' : 'ru'; this.changed() },
   leave() { try { router.back() } catch (e) {} }
 }

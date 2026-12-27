@@ -35,7 +35,10 @@ class RouteGuardTest {
 
     @Test
     fun `opened on the phone, closed, or started by hand`() {
+        val never = RouteGuard(0, true)
+        for (s in 0..60 step 5) assertEquals(Verdict.KEEP, never.at(s, notice = true, place = Place.GONE))
         val g = RouteGuard(0, true)
+        g.at(1, notice = true)
         assertEquals(Verdict.KEEP, g.at(6, notice = true, place = Place.ELSEWHERE))
         assertEquals(Verdict.MOVED, g.at(12, notice = true, place = Place.ELSEWHERE))
         val h = RouteGuard(0, false)

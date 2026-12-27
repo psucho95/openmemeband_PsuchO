@@ -30,7 +30,9 @@ jobs:
       - uses: ./.github/actions/band-apps
 
       # Navigate signed with this fork's own key, so later versions install over it.
-      - run: cp bandapp/nav/prebuilt/omb-nav.rpk app/build/generated/bandapps/bandapps/omb-nav.rpk
+      - run: |
+          cp bandapp/nav/prebuilt/omb-nav.rpk app/build/generated/bandapps/bandapps/omb-nav.rpk
+          cp bandapp/map/prebuilt/omb-map.rpk app/build/generated/bandapps/bandapps/omb-map.rpk
 
       - name: Test and build
         env:

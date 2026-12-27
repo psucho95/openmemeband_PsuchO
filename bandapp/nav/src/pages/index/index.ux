@@ -3,10 +3,7 @@
     <text class="clock">{{ clock }}</text>
 
     <text class="title">{{ title }}</text>
-    <text class="detail" show="{{ !map }}">{{ detail }}</text>
-    <div class="map" show="{{ map }}" @click="openMap">
-      <text class="mapText">{{ mapText }}</text>
-    </div>
+    <text class="detail">{{ detail }}</text>
     <div class="main" @click="onMain">
       <text class="mainText">{{ button }}</text>
     </div>
@@ -21,8 +18,6 @@
 .clock { position: absolute; left: 116px; top: 14px; width: 200px; height: 36px; font-size: 28px; color: #9aa7b0; text-align: center; }
 .title { position: absolute; left: 26px; top: 84px; width: 380px; height: 90px; font-size: 36px; font-weight: bold; color: #ffffff; text-align: center; lines: 2; }
 .detail { position: absolute; left: 36px; top: 184px; width: 360px; height: 100px; font-size: 26px; color: #9aa7b0; text-align: center; lines: 3; text-overflow: ellipsis; }
-.map { position: absolute; left: 66px; top: 196px; width: 300px; height: 76px; border-radius: 38px; background-color: #ffcf56; justify-content: center; align-items: center; }
-.mapText { font-size: 28px; font-weight: bold; color: #1a1300; text-align: center; }
 .main { position: absolute; left: 66px; top: 304px; width: 300px; height: 76px; border-radius: 38px; background-color: #00c48c; justify-content: center; align-items: center; }
 .mainText { font-size: 28px; font-weight: bold; color: #04110c; text-align: center; }
 .second { position: absolute; left: 96px; top: 396px; width: 240px; height: 68px; border-radius: 34px; background-color: #26303a; justify-content: center; align-items: center; }
@@ -33,15 +28,14 @@
 // Главный экран: ждёт маршрут, а в пути принимает свайп «назад» с экрана маршрута.
 // Сообщения те же, что у Navigate 0.9.0 (bandapp/README.md), и ещё alive, nk и ng.
 import router from '@system.router'
-import { G, t, loadSettings, keepOn, buzz, clockText, openLink, alive, level, phrase, covered } from '../../common/shared.js'
+import { G, t, loadSettings, keepOn, buzz, clockText, openLink, alive, level, phrase } from '../../common/shared.js'
 
 const RETURN_MS = 10000
-const MAP_RETURN_MS = 5000 // с карты уходят и случайно: она возвращается быстрее
 const S = { link: null, timer: null, backAt: 0, step: '', close: 0 }
 
 export default {
   private: {
-    state: 'wait', title: '', detail: '', button: '', settingsText: '', clock: '', map: false, mapText: ''
+    state: 'wait', title: '', detail: '', button: '', settingsText: '', clock: ''
   },
 
   onInit() {
@@ -49,23 +43,18 @@ export default {
     this.tick()
     S.timer = setInterval(() => this.tick(), 3000)
     // Связь после настроек: первое же сообщение телефону их несёт
-    loadSettings(() => { this.show(this.state); if (!covered()) this.take() })
+    loadSettings(() => { this.show(this.state); if (!G.inRoute && !G.inSettings) this.take() })
   },
 
   onShow() {
-    if (!covered()) return
+    if (!G.inRoute && !G.inSettings) return
     // Сюда вернулись с экрана маршрута или из настроек: свайпом, кнопкой или по окончании
     G.inRoute = false
     G.inSettings = false
-    if (G.inMap) { G.inMap = false; G.mapLeft = true }
     G.demo = false
     S.backAt = Date.now()
     this.take()
     if (G.trip) this.showTrip(G.trip, true); else this.show('idle')
-    // Карту включили, пока был открыт маршрут: он закрылся, чтобы показать её
-    if (G.map && !G.mapLeft) setTimeout(() => this.openMap(), 50)
-    else if (G.toRoute && G.trip) setTimeout(() => this.go(), 50)
-    G.toRoute = false
   },
 
   onDestroy() {
@@ -88,45 +77,32 @@ export default {
     if (state !== 'trip') this.put('detail', t(state + 'More'))
     this.put('button', t(state === 'trip' ? 'toRoute' : 'demo'))
     this.put('settingsText', t('settings'))
-    this.put('map', G.map)
-    this.put('mapText', t('map'))
   },
 
   tick() {
-    if (covered()) return
+    if (G.inRoute || G.inSettings) return
     this.put('clock', clockText())
     alive(S.link)
-    if (this.map && G.view === 'map') {
-      keepOn(true)
-      if (G.set.back && Date.now() - S.backAt > MAP_RETURN_MS) this.openMap()
-      return
-    }
     if (!G.trip) return
     keepOn(true)
     if (this.state === 'trip' && G.set.back && Date.now() - S.backAt > RETURN_MS) this.go()
   },
 
   online(on) {
-    if (on || covered()) return
+    if (on || G.inRoute || G.inSettings) return
     G.trip = null
     this.show('off')
   },
 
   onMsg(m) {
-    if (covered()) return
-    if (m.t === 'map') {
-      this.put('map', G.map)
-      if (G.map && !G.mapLeft) this.openMap()
-    } else if (m.t === 'nav') {
+    if (G.inRoute || G.inSettings) return
+    if (m.t === 'nav') {
       if (m.v) buzz(m.v)
       const step = (m.k || '') + '|' + (m.i || '')
       const near = level(m)
       const news = step !== S.step || near > S.close
       // Маршрут только начался или подошёл манёвр: показать его
-      if (this.state !== 'trip' || (news && G.set.back)) {
-        if (this.map && G.view === 'map') this.openMap(); else this.go()
-        return
-      }
+      if (this.state !== 'trip' || (news && G.set.back)) { this.go(); return }
       this.showTrip(m, false)
     } else if (m.t === 'idle' || m.t === 'end') {
       keepOn(false)
@@ -143,7 +119,7 @@ export default {
   },
 
   go() {
-    if (covered()) return
+    if (G.inRoute || G.inSettings) return
     G.inRoute = true
     if (S.link) S.link.stop()
     try { router.push({ uri: '/route' }) } catch (e) { G.inRoute = false }
@@ -151,21 +127,11 @@ export default {
 
   onMain() {
     if (this.state !== 'trip') G.demo = true
-    G.view = 'route'
     this.go()
   },
 
-  openMap() {
-    if (covered()) return
-    G.inMap = true
-    G.mapLeft = false
-    G.view = 'map'
-    if (S.link) S.link.stop()
-    try { router.push({ uri: '/map' }) } catch (e) { G.inMap = false }
-  },
-
   openSettings() {
-    if (covered()) return
+    if (G.inRoute || G.inSettings) return
     G.inSettings = true
     if (S.link) S.link.stop()
     try { router.push({ uri: '/settings' }) } catch (e) { G.inSettings = false }

@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Yandex Maps on the watch. -->
 <resources>
-    <string name="screen_title">Yandex Maps on the watch (test)</string>
     <string name="screen_no_app">Install Yandex Maps or Yandex Navigator first.</string>
     <string name="screen_no_shizuku">Needs the Shizuku app: it lets Yandex run on a hidden screen the size of the watch.</string>
     <string name="screen_not_running">Shizuku is installed but not running. Start it, then come back.</string>
     <string name="screen_not_allowed">Shizuku is running. Allow this app to use it.</string>
-    <string name="screen_update_app">Update Navigate on the watch: this version has no map page.</string>
     <string name="screen_ready">Everything is ready.</string>
     <string name="screen_starting">Opening Yandex on the hidden screen…</string>
-    <string name="screen_running">Yandex is running on the hidden screen. Open Navigate on the watch if it didn’t open by itself.</string>
     <string name="screen_watching">The watch is showing the map. Swipe back there to leave it.</string>
     <string name="screen_error">Error: %1$s</string>
     <string name="screen_open_shizuku">Open Shizuku</string>
@@ -23,8 +20,17 @@
     <string name="screen_stats">Pictures: %1$d\nLost: %2$d\nLast: %3$.1f KB\nin %4$.1f s</string>
     <string name="screen_refused">the watch got the picture but couldn’t show it (%1$s)</string>
     <string name="screen_no_answer">the watch didn’t answer to the picture</string>
-    <string name="screen_auto">Only during directions</string>
-    <string name="screen_auto_sub">Yandex goes to the watch when you leave it or lock the phone on a trip, and back when the trip ends or you open it here</string>
     <string name="screen_auto_ready">Ready. Start directions in Yandex, then leave it or lock the phone.</string>
     <string name="screen_trip">On a trip. Leave Yandex or lock the phone and the map goes to the watch.</string>
+    <string name="screen_title">Yandex map on the watch (test)</string>
+    <string name="screen_running">Yandex is running on the hidden screen, opening the map on the watch…</string>
+    <string name="screen_no_map_app">Install the Map app on the watch: it’s separate from Navigate.</string>
+    <string name="screen_install">Install Map on the watch</string>
+    <string name="screen_update">Update Map on the watch</string>
+    <string name="screen_on_trip">On a trip, show on the watch:</string>
+    <string name="screen_mode_steps">Directions</string>
+    <string name="screen_mode_map">Map</string>
+    <string name="screen_steps_sub">Navigate works as before; the map stays off.</string>
+    <string name="screen_pan">Drag the map with a finger</string>
+    <string name="screen_auto_sub">The map instead of directions. It opens when you leave Yandex or lock the phone, and closes when the trip ends or you open Yandex here.</string>
 </resources>

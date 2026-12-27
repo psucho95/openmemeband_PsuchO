@@ -1,8 +1,8 @@
 {
   "package": "club.touchtech.openmemeband.nav",
   "name": "Навигация",
-  "versionName": "0.9.0-rw6.9",
-  "versionCode": 1009,
+  "versionName": "0.9.0-rw6.10",
+  "versionCode": 1010,
   "minPlatformVersion": 1000,
   "minAPILevel": 1,
   "icon": "/common/logo.png",
@@ -46,10 +46,6 @@
       "pages/route": {
         "component": "route",
         "path": "/route"
-      },
-      "pages/map": {
-        "component": "map",
-        "path": "/map"
       },
       "pages/settings": {
         "component": "settings",

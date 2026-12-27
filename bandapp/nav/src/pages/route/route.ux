@@ -127,9 +127,7 @@ export default {
   },
 
   onMsg(m) {
-    if (m.t === 'map') {
-      if (G.map && !G.mapLeft) this.leave()
-    } else if (m.t === 'nav') {
+    if (m.t === 'nav') {
       if (S.demo) { clearInterval(S.demo); clearTimeout(S.demo); S.demo = null; G.demo = false; S.key = ''; S.next = ''; S.rects = null; S.nextRects = null }
       this.onNav(m)
     } else if (m.t === 'pic') savePicture(m, () => this.draw())

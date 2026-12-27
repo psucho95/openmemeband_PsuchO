@@ -137,13 +137,11 @@ class MapsNavigation(
     private var liveUpdateLayout = 0
     private var olderLayout = 0
 
-    /** Sees Navigate's messages first: the map page's are for the hidden screen. True when it took one. */
-    @Volatile var onOther: ((JSONObject) -> Boolean)? = null
-
     /** A map app's trip notification: shows a step, is up without one (the app itself is in front), or is gone. */
     enum class MapNews { STEP, UP, GONE }
 
-    @Volatile var onMap: ((String, MapNews) -> Unit)? = null
+    /** The map on the watch hears it first. True when it takes the trip: then there are no directions for it here. */
+    @Volatile var onMap: ((String, MapNews) -> Boolean)? = null
 
     init {
         link.register(NAV_APP, this)
@@ -192,7 +190,10 @@ class MapsNavigation(
         logLayout(sbn)
         val isNav = reading != null || sbn.notification.category == Notification.CATEGORY_NAVIGATION
         if (!isNav) return false
-        onMap?.invoke(sbn.packageName, if (reading != null) MapNews.STEP else MapNews.UP)
+        if (onMap?.invoke(sbn.packageName, if (reading != null) MapNews.STEP else MapNews.UP) == true) {
+            handOver(sbn.key)
+            return true
+        }
         if (reading == null || !settings().navOn) return true
         val notice = reading.notice
         val ic = reading.arrow?.let { d -> runCatching { renderIcon(d) }.onFailure { LogBook.w("Navigation icon failed", it) }.getOrNull() }
@@ -361,6 +362,24 @@ class MapsNavigation(
         finish(sbn.key)
     }
 
+    /** The map shows this trip from now on: Navigate goes back to its first screen, without an arrival. */
+    private fun handOver(key: String) {
+        val installed = bandApp() != null
+        synchronized(lock) {
+            if (key != navKey) return
+            opening?.cancel()
+            opening = null
+            navKey = null
+            step = null
+            dirty = false
+            pending?.cancel()
+            pending = null
+            vibrationTracker.reset()
+            if (installed) link.send(NAV_APP, JSONObject().put("t", "idle").toString())
+        }
+        _status.value = Status(active = false, bandAppInstalled = installed)
+    }
+
     /** The trip shown under [key] is over. */
     private fun finish(key: String) {
         val installed = bandApp() != null
@@ -424,7 +443,6 @@ class MapsNavigation(
         // Navigate only sends its own state, never the directions back.
         heardAt = System.currentTimeMillis()
         val json = runCatching { JSONObject(payload.decodeToString()) }.getOrNull() ?: return
-        if (onOther?.invoke(json) == true) return
         when (json.optString("t")) {
             "set" -> applyWatchSettings(json)
             "hello" -> {
