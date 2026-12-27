@@ -42,6 +42,7 @@ const TEXT = {
     then: 'затем', end: 'Маршрут завершён', now: 'Сейчас',
     setKeep: 'Не гасить экран в пути', setBack: 'Возвращаться к маршруту', setNow: '«Сейчас» у поворота',
     setEarly: 'Раннее предупреждение', setLang: 'Язык', langName: 'Русский',
+    stop: 'Завершить маршрут', stopping: 'Завершаю…', stopNo: 'Не вышло. Завершите на телефоне',
     demoTag: 'Демо', left: 'ещё ',
     right: 'Поверните направо', leftTurn: 'Поверните налево на Садовую улицу', uturn: 'Развернитесь', finish: 'Почти на месте'
   },
@@ -53,6 +54,7 @@ const TEXT = {
     then: 'then', end: 'You have arrived', now: 'Now',
     setKeep: 'Keep the screen on', setBack: 'Return to directions', setNow: '"Now" at the turn',
     setEarly: 'Warn earlier at speed', setLang: 'Language', langName: 'English',
+    stop: 'End the trip', stopping: 'Ending…', stopNo: 'It didn’t work. End it on the phone',
     demoTag: 'Demo', left: 'left ',
     right: 'Turn right', leftTurn: 'Turn left onto Garden Street', uturn: 'Make a U-turn', finish: 'Almost there'
   }
@@ -61,7 +63,7 @@ export function t(k) { return TEXT[G.set.lang][k] }
 
 // Телефону нужны две настройки: от early зависит вибрация, на lang он говорит в своём демо
 // b - номер этой сборки: телефон отвечает, даже если список приложений часов ещё не прочитал
-export function forPhone() { return { b: 1012, early: G.set.early ? 1 : 0, lang: G.set.lang } }
+export function forPhone() { return { b: 1013, early: G.set.early ? 1 : 0, lang: G.set.lang } }
 
 export function loadSettings(done) {
   if (G.loaded) { done(); return }

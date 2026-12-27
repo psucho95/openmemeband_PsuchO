@@ -25,6 +25,11 @@
       <div class="fill" style="width: {{ fill < 0 ? 0 : fill }}px;"></div>
     </div>
     <text class="{{ stale ? 'etaStale' : 'eta' }}" show="{{ state === 'step' }}">{{ stale ? offText : eta }}</text>
+
+    <div class="panel" show="{{ ask !== '' && state === 'step' }}">
+      <div class="stop" show="{{ ask === 'ask' }}" @click="onStop"><text class="stopText">{{ askText }}</text></div>
+      <text class="panelText" show="{{ ask !== 'ask' }}">{{ askText }}</text>
+    </div>
   </div>
 </template>
 
@@ -47,6 +52,10 @@
 .fill { height: 8px; border-radius: 4px; background-color: #00c48c; }
 .eta { position: absolute; left: 36px; top: 460px; width: 360px; height: 34px; font-size: 23px; color: #9aa7b0; text-align: center; lines: 1; }
 .etaStale { position: absolute; left: 36px; top: 460px; width: 360px; height: 34px; font-size: 23px; color: #ff6b6b; text-align: center; lines: 1; }
+.panel { position: absolute; left: 0px; top: 344px; width: 432px; height: 170px; background-color: #000000; }
+.stop { position: absolute; left: 26px; top: 22px; width: 380px; height: 84px; border-radius: 42px; background-color: #c8372d; justify-content: center; align-items: center; }
+.stopText { font-size: 28px; font-weight: bold; color: #ffffff; text-align: center; lines: 1; }
+.panelText { position: absolute; left: 36px; top: 24px; width: 360px; height: 84px; font-size: 28px; color: #ffffff; text-align: center; lines: 2; }
 .title { position: absolute; left: 26px; top: 200px; width: 380px; height: 90px; font-size: 36px; font-weight: bold; color: #ffffff; text-align: center; lines: 2; }
 </style>
 
@@ -73,12 +82,13 @@ const DEMO_NEXT_AT = 60 // за столько метров виден след�
 export default {
   private: {
     state: 'load', title: '', thenText: '', offText: '', clock: '', rects: [], nextRects: [], hasNext: false,
-    color: '#ffffff', pic: '', nextPic: '', pre: '', num: '', unit: '', instr: '', long: false, eta: '', fill: -1, stale: false
+    color: '#ffffff', pic: '', nextPic: '', pre: '', num: '', unit: '', instr: '', long: false, eta: '', fill: -1, stale: false, ask: '', askText: ''
   },
 
   onInit() {
     S.key = ''
     S.next = ''
+    S.askTimer = null
     S.hidden = false
     this.thenText = t('then')
     this.offText = t('off')
@@ -105,6 +115,7 @@ export default {
   onDestroy() {
     if (S.timer) clearInterval(S.timer)
     if (S.exitTimer) clearTimeout(S.exitTimer)
+    if (S.askTimer) { clearTimeout(S.askTimer); S.askTimer = null }
     if (S.okTimer) { clearTimeout(S.okTimer); S.okTimer = null }
     if (S.demo) { clearInterval(S.demo); clearTimeout(S.demo); S.demo = null }
     if (S.link) S.link.stop()
@@ -134,7 +145,8 @@ export default {
     } else if (m.t === 'pic') savePicture(m, () => this.draw())
     else if (G.demo) return
     else if (m.t === 'idle') { if (this.state !== 'end') this.leave() }
-    else if (m.t === 'end') this.showEnd(m.v, true)
+    else if (m.t === 'end') { this.panel(''); this.showEnd(m.v, true) }
+    else if (m.t === 'stopno') this.panel('fail')
   },
 
   leave() { try { router.back() } catch (e) {} },
@@ -221,8 +233,29 @@ export default {
     }, quit ? 8000 : 4000)
   },
 
-  // Нажатие в любом месте останавливает демо
-  onTap() { if (S.demo && Date.now() - S.tapAt > 800) this.leave() },
+  // Нажатие в любом месте останавливает демо, а в пути показывает кнопку завершения: одним случайным касанием маршрут не закончить
+  onTap() {
+    if (S.demo) { if (Date.now() - S.tapAt > 800) this.leave(); return }
+    if (Date.now() - S.tapAt < 400 || this.state !== 'step' || this.ask === 'wait') return
+    S.tapAt = Date.now()
+    this.panel(this.ask === '' && !this.stale ? 'ask' : '')
+  },
+
+  panel(what) {
+    if (S.askTimer) { clearTimeout(S.askTimer); S.askTimer = null }
+    this.put('ask', what)
+    if (!what) return
+    this.put('askText', t(what === 'ask' ? 'stop' : what === 'wait' ? 'stopping' : 'stopNo'))
+    // Телефон сам скажет, если не вышло; 9 секунд - на случай, если он не услышал
+    S.askTimer = setTimeout(() => { S.askTimer = null; this.panel(what === 'wait' ? 'fail' : '') }, what === 'wait' ? 9000 : 5000)
+  },
+
+  onStop() {
+    if (this.ask !== 'ask' || Date.now() - S.tapAt < 400) return
+    S.tapAt = Date.now()
+    this.panel('wait')
+    if (S.link) S.link.send({ t: 'stop' })
+  },
 
   startDemo() {
     S.tapAt = Date.now()

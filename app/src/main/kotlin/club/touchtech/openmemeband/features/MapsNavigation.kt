@@ -210,6 +210,7 @@ class MapsNavigation(
         if (!isNav || (title.isEmpty() && text.isEmpty())) return false
         if (!settings().navOn) return true // directions stay off the band (and out of the notification feed)
 
+        lastStep = sbn
         val isInstruction = text.isEmpty()
         val parsed = if (isInstruction) {
             liveUpdateLayout++
@@ -236,6 +237,7 @@ class MapsNavigation(
         if (!isNav) return false
         if (reading == null) inFront = true
         if (reading == null || !settings().navOn) return true
+        lastStep = sbn
         val notice = reading.notice
         val ic = reading.arrow?.let { d -> runCatching { renderIcon(d) }.onFailure { LogBook.w("Navigation icon failed", it) }.getOrNull() }
         val next = reading.next?.let { d -> runCatching { renderIcon(d) }.getOrNull() }
@@ -411,6 +413,29 @@ class MapsNavigation(
         finish(sbn.key)
     }
 
+    /** The last notification of this trip that showed a step: with the map app in front it has no button. */
+    @Volatile private var lastStep: StatusBarNotification? = null
+
+    /** The watch asks to end the trip: in the map app itself, so it's over on the phone too. */
+    private fun endTrip() {
+        val key = navKey
+        if (key == DEMO_KEY) return toggleDemo()
+        main.post {
+            val now = runCatching { BandNotificationListener.active?.activeNotifications?.firstOrNull { it.key == key } }.getOrNull()
+            val pressed = key != null && listOfNotNull(now, lastStep?.takeIf { it.key == key }).any { EndTrip.press(context, it.notification) }
+            scope.launch {
+                if (pressed) {
+                    val until = System.currentTimeMillis() + END_WAIT_MS
+                    while (navKey == key && System.currentTimeMillis() < until) delay(200)
+                }
+                if (!pressed || navKey == key) {
+                    LogBook.w("Ending the trip from the band: ${if (pressed) "pressed, but it goes on" else "no button"}")
+                    link.send(NAV_APP, JSONObject().put("t", "stopno").toString())
+                }
+            }
+        }
+    }
+
     /** The trip shown under [key] is over. */
     private fun finish(key: String) {
         val installed = bandApp() != null
@@ -488,6 +513,7 @@ class MapsNavigation(
                 if (navKey == null) rescan()
             }
             "pic" -> runCatching { sendPicture(json.optString("k"), json.optString("s")) }.onFailure { LogBook.w("Turn picture failed", it) }
+            "stop" -> endTrip()
             "need" -> {
                 synchronized(lock) {
                     iconSentKey = null
@@ -862,6 +888,7 @@ class MapsNavigation(
         private const val DEMO_KEY = "demo"
 
         private const val OPEN_TRIES = 4
+        private const val END_WAIT_MS = 5_000L
         private const val FREEZE_CHECK_MS = 5_000L
         private const val FREEZE_MS = 10_000L
         private const val OLD_TRIP_MS = 600_000L
