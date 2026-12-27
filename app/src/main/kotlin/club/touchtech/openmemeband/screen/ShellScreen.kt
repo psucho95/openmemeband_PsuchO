@@ -49,6 +49,10 @@ class ShellScreen() : IShellScreen.Stub() {
     private var fresh = false
     private var lastSeen: IntArray? = null
     private var quality = 50
+    private var wide = 0
+
+    /** Height of the pictures; the screen itself is taller. */
+    private var shown = 0
     private var activeAt = 0L
 
     override fun destroy() {
@@ -56,18 +60,27 @@ class ShellScreen() : IShellScreen.Stub() {
         exitProcess(0)
     }
 
-    override fun start(width: Int, height: Int, dpi: Int, component: String): String? = runCatching {
-        stop()
+    private fun reader(width: Int, height: Int): ImageReader {
         val r = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
         r.setOnImageAvailableListener({ from ->
-            val next = runCatching { from.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
             synchronized(lock) {
+                // A reader that has just been replaced may still have a picture of the old shape.
+                if (reader != null && reader !== from) return@setOnImageAvailableListener
+                val next = runCatching { from.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
                 image?.close()
                 image = next
                 fresh = true
             }
         }, Handler(worker.looper))
-        val made = create(width, height, dpi, r.surface)
+        return r
+    }
+
+    override fun start(width: Int, height: Int, below: Int, dpi: Int, component: String): String? = runCatching {
+        stop()
+        wide = width
+        shown = height
+        val r = reader(width, height + below)
+        val made = create(width, height + below, dpi, r.surface)
         synchronized(lock) {
             reader = r
             display = made
@@ -82,6 +95,30 @@ class ShellScreen() : IShellScreen.Stub() {
         val why = generateSequence(e) { it.cause }.last()
         "${why.javaClass.simpleName}: ${why.message}"
     }
+
+    override fun shape(below: Int, dpi: Int) {
+        val r = synchronized(lock) { if (display == null) null else reader(wide, shown + below) } ?: return
+        synchronized(lock) {
+            image?.close()
+            image = null
+            fresh = false
+            lastSeen = null
+            val old = reader
+            reader = r
+            display?.resize(wide, shown + below, dpi)
+            display?.surface = r.surface
+            runCatching { old?.close() }
+        }
+    }
+
+    override fun views(app: String): String = runCatching {
+        sh("/system/bin/dumpsys", "activity", app).lineSequence()
+            .mapNotNull { VIEW.find(it) }
+            .filter { it.groupValues[3].startsWith("V") }
+            .map { "${it.groupValues[1].length / 2}:${it.groupValues[2].substringAfterLast('.')} ${it.groupValues[4]} ${it.groupValues[5]}" }
+            .filter { "app:id/" in it }
+            .take(150).joinToString("\n")
+    }.getOrElse { it.javaClass.simpleName }
 
     override fun stop() {
         synchronized(lock) {
@@ -129,12 +166,13 @@ class ShellScreen() : IShellScreen.Stub() {
 
     private fun copy(from: Image): Bitmap {
         val plane = from.planes[0]
-        val wide = plane.rowStride / plane.pixelStride
-        val padded = Bitmap.createBitmap(wide, from.height, Bitmap.Config.ARGB_8888)
+        val across = plane.rowStride / plane.pixelStride
+        val padded = Bitmap.createBitmap(across, from.height, Bitmap.Config.ARGB_8888)
         plane.buffer.rewind()
         padded.copyPixelsFromBuffer(plane.buffer)
-        if (wide == from.width) return padded
-        return Bitmap.createBitmap(padded, 0, 0, from.width, from.height).also { padded.recycle() }
+        val high = shown.coerceAtMost(from.height)
+        if (across == from.width && high == from.height) return padded
+        return Bitmap.createBitmap(padded, 0, 0, from.width, high).also { padded.recycle() }
     }
 
     /** A coarse look at the picture: small changes such as antialiasing noise don't count as news. */
@@ -233,6 +271,9 @@ class ShellScreen() : IShellScreen.Stub() {
         const val SAME = 0.6
         const val BEST = 75
         const val WORST = 22
+
+        /** A line of a view tree: "    a.b.C{1f2 V.E...... ........ 0,10-432,514 #7f0a app:id/name}". */
+        val VIEW = Regex("""^(\s*)([\w.$]+)\{\w+ (\S+) \S+ (-?\d+,-?\d+--?\d+,-?\d+)(.*)\}""")
 
         // Hidden constants of DisplayManager.
         const val FLAG_PUBLIC = 1

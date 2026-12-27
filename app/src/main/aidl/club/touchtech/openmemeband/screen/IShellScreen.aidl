@@ -6,7 +6,7 @@ interface IShellScreen {
     void destroy() = 16777114;
 
     /** Makes the hidden screen and opens the app on it. Null when it worked, else what went wrong. */
-    String start(int width, int height, int dpi, String component) = 1;
+    String start(int width, int height, int below, int dpi, String component) = 1;
 
     /** The screen as a JPEG of at most maxBytes. Empty when nothing has changed since the last one, unless always is set. */
     byte[] frame(int maxBytes, boolean always) = 2;
@@ -19,4 +19,10 @@ interface IShellScreen {
 
     /** Where the app is now (a RouteGuard.Place), and "+" after it when it has a foreground service. */
     String look(String app) = 6;
+
+    /** The hidden screen is taller than the pictures by this much: what the app keeps at its bottom stays off the watch. */
+    void shape(int below, int dpi) = 7;
+
+    /** Ids and places of the app's visible views, without any text: for finding what's in the way. */
+    String views(String app) = 8;
 }

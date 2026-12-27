@@ -33,4 +33,8 @@
     <string name="screen_steps_sub">Navigate works as before; the map stays off.</string>
     <string name="screen_pan">Drag the map with a finger</string>
     <string name="screen_auto_sub">The map instead of directions. It opens when you leave Yandex or lock the phone, and closes when the trip ends or you open Yandex here.</string>
+    <string name="screen_panel">Yandex’s bottom panel (hidden by %1$d):</string>
+    <string name="screen_panel_fold">Fold it</string>
+    <string name="screen_panel_hide">Hide more</string>
+    <string name="screen_panel_show">Hide less</string>
 </resources>

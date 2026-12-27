@@ -33,4 +33,8 @@
     <string name="screen_steps_sub">«Навигация» работает как раньше, карта не включается.</string>
     <string name="screen_pan">Двигать карту пальцем</string>
     <string name="screen_auto_sub">Карта вместо подсказок. Откроется, когда вы свернёте Яндекс или погасите телефон, и закроется, когда маршрут закончен или вы открыли Яндекс здесь.</string>
+    <string name="screen_panel">Нижняя плашка Яндекса (спрятано на %1$d):</string>
+    <string name="screen_panel_fold">Свернуть</string>
+    <string name="screen_panel_hide">Спрятать ещё</string>
+    <string name="screen_panel_show">Вернуть немного</string>
 </resources>

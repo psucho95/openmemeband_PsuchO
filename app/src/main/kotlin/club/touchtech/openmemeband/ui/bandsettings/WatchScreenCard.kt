@@ -110,6 +110,14 @@ internal fun WatchScreenCard(screen: WatchScreen, have: Int?, shipped: Int?, bus
                 }
             }
         }
+        if (s.stage == Stage.RUNNING) {
+            Text(stringResource(R.string.screen_panel, s.below), style = Omb.text.rowSub, color = c.text)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton(stringResource(R.string.screen_panel_fold), screen::fold, style = PillStyle.TONAL)
+                PillButton(stringResource(R.string.screen_panel_hide), { screen.below(WatchScreen.BELOW_STEP) }, style = PillStyle.TONAL)
+                PillButton(stringResource(R.string.screen_panel_show), { screen.below(-WatchScreen.BELOW_STEP) }, style = PillStyle.TONAL)
+            }
+        }
         val picture = remember(s.picture) { s.picture?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
         if (picture != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

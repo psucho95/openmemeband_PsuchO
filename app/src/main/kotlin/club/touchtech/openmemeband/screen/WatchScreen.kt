@@ -47,6 +47,8 @@ class WatchScreen(
         val stage: Stage = Stage.NO_SHIZUKU,
         val app: String = "",
         val density: Int = DENSITIES[1],
+        /** How much of the hidden screen's bottom stays off the watch, in dp: Yandex keeps its panel there. */
+        val below: Int = BELOW,
         val error: String? = null,
         /** On a trip the watch gets the map; when off, it gets Navigate's directions. */
         val auto: Boolean = false,
@@ -64,7 +66,7 @@ class WatchScreen(
     )
 
     private val saved = context.getSharedPreferences("watch_screen", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(State(auto = saved.getBoolean("map_on_trip", false), pan = saved.getBoolean("pan", false), density = saved.getInt("density", DENSITIES[1])))
+    private val _state = MutableStateFlow(State(auto = saved.getBoolean("map_on_trip", false), pan = saved.getBoolean("pan", false), density = saved.getInt("density", DENSITIES[1]), below = saved.getInt("below", BELOW)))
     val state: StateFlow<State> = _state.asStateFlow()
 
     @Volatile private var service: IShellScreen? = null
@@ -140,7 +142,36 @@ class WatchScreen(
 
     fun density(dpi: Int) {
         saved.edit().putInt("density", dpi).apply()
-        restartWith { it.copy(density = dpi) }
+        _state.update { it.copy(density = dpi) }
+        reshape()
+    }
+
+    /** Moves the bottom panel further off the watch, or back. */
+    fun below(by: Int) {
+        val dp = (_state.value.below + by).coerceIn(0, BELOW_MOST)
+        saved.edit().putInt("below", dp).apply()
+        _state.update { it.copy(below = dp) }
+        reshape()
+    }
+
+    private fun State.belowPx() = below * density / 160
+
+    private fun reshape() {
+        val s = service ?: return
+        val now = _state.value
+        if (now.stage != Stage.RUNNING) return
+        scope.launch(doors) {
+            runCatching { s.shape(now.belowPx(), now.density) }.onFailure { LogBook.w("Hidden screen: shape failed", it) }
+            redraw = true
+        }
+    }
+
+    /** A flick down on the panel at the bottom of the hidden screen folds it. */
+    fun fold() {
+        val now = _state.value
+        val bottom = HEIGHT + now.belowPx()
+        val grip = FOLD_FROM * now.density / 160
+        touch { swipe(WIDTH / 2, bottom - grip, WIDTH / 2, bottom - 4, 120) }
     }
 
     fun auto(on: Boolean) {
@@ -213,7 +244,7 @@ class WatchScreen(
     fun start() {
         refresh()
         if (_state.value.stage != Stage.READY) return
-        _state.update { State(stage = Stage.STARTING, app = it.app, density = it.density, auto = it.auto, pan = it.pan, trip = it.trip) }
+        _state.update { State(stage = Stage.STARTING, app = it.app, density = it.density, below = it.below, auto = it.auto, pan = it.pan, trip = it.trip) }
         LogBook.i("Hidden screen: starting")
         if (service?.asBinder()?.pingBinder() == true) {
             scope.launch(doors) { begin() }
@@ -256,7 +287,7 @@ class WatchScreen(
         val s = service ?: return fail("Shizuku's service is gone")
         val now = _state.value
         val component = context.packageManager.getLaunchIntentForPackage(now.app)?.component ?: return fail("No map app")
-        val error = runCatching { s.start(WIDTH, HEIGHT, now.density, component.flattenToString()) }.getOrElse { it.message ?: it.javaClass.simpleName }
+        val error = runCatching { s.start(WIDTH, HEIGHT, now.belowPx(), now.density, component.flattenToString()) }.getOrElse { it.message ?: it.javaClass.simpleName }
         if (error != null) return fail(error)
         _state.update { it.copy(stage = Stage.RUNNING) }
         tell(true)
@@ -278,8 +309,12 @@ class WatchScreen(
         val rules = RouteGuard(SystemClock.elapsedRealtime(), onRoute)
         var lookedAt = SystemClock.elapsedRealtime()
         var before = ""
+        var checks = 0
         while (_state.value.stage == Stage.RUNNING) {
             delay(CHECK_MS)
+            checks++
+            if (checks == 1 && onRoute) fold()
+            if (checks == 3) runCatching { s.views(app) }.onSuccess { LogBook.i("Hidden screen: views at ${_state.value.density} dpi, ${_state.value.below} dp below\n$it") }
             val seen = runCatching { s.look(app) }.getOrDefault("")
             val now = SystemClock.elapsedRealtime()
             val notice = _state.value.trip
@@ -414,6 +449,10 @@ class WatchScreen(
 
         /** Dots per inch: more makes everything larger and shows less. */
         val DENSITIES = listOf(160, 200, 250)
+        private const val BELOW = 120
+        private const val BELOW_MOST = 360
+        const val BELOW_STEP = 40
+        private const val FOLD_FROM = 60
         private const val START_TIMEOUT_MS = 15_000L
         const val MAP_APP = "club.touchtech.openmemeband.map"
         private const val OPEN_TRIES = 4
