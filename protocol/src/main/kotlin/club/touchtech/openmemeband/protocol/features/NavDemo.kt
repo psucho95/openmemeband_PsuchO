@@ -11,6 +11,8 @@ public object NavDemo {
         public val progress: Int,
         /** The turn after this one, once this one is close. */
         public val next: Turn?,
+        /** Fixed, as for a walker: the demo's own pace would count as a car's. */
+        public val level: TurnAhead.Level,
     )
 
     /** How long each step stays. */
@@ -41,6 +43,11 @@ public object NavDemo {
                     NavNotice("$metres $unit", if (russian) leg.ru else leg.en, listOf("$left $unit", if (russian) "демо" else "demo"), left.toDouble()),
                     NavNotice.progress(total.toDouble(), left.toDouble()),
                     LEGS.getOrNull(i + 1)?.turn?.takeIf { metres <= NEXT_AT },
+                    when {
+                        metres <= STRIDE -> TurnAhead.Level.NOW
+                        metres <= 50 -> TurnAhead.Level.SOON
+                        else -> TurnAhead.Level.FAR
+                    },
                 )
             }
         }

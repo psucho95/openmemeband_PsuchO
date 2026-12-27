@@ -54,7 +54,7 @@ import club.touchtech.openmemeband.features.Units
 import club.touchtech.openmemeband.protocol.features.BandApp
 import club.touchtech.openmemeband.protocol.features.NavCue
 import club.touchtech.openmemeband.protocol.features.NavShape
-import club.touchtech.openmemeband.protocol.features.NavigationVibration
+import club.touchtech.openmemeband.protocol.features.TurnAhead
 import club.touchtech.openmemeband.ui.LocalUnits
 import club.touchtech.openmemeband.ui.alerts.Perm
 import club.touchtech.openmemeband.ui.alerts.PermissionSheets
@@ -364,7 +364,7 @@ private fun BandPreview(shown: MapsNavigation.Shown?) {
     }
     val sampleDistance = stringResource(if (units.imperial) R.string.bandsettings_nav_preview_distance_imperial else R.string.bandsettings_nav_preview_distance)
     val sampleArrival = stringResource(R.string.bandsettings_nav_preview_eta, clockText(14 * 60 + 52), etaDistance)
-    val ink = if (shown != null && NavigationVibration.isCloseDistance(shown.distance)) c.mintContainer else c.inverseOnSurface
+    val ink = if (shown != null && shown.level != TurnAhead.Level.FAR) c.mintContainer else c.inverseOnSurface
     Box(Modifier.width(140.dp).height(166.dp).clip(RoundedCornerShape(38.dp)).background(c.text).padding(5.dp)) {
         Column(
             Modifier.fillMaxSize().clip(RoundedCornerShape(33.dp)).background(c.inverseSurface).padding(horizontal = 10.dp, vertical = 12.dp),

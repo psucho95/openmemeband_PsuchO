@@ -133,14 +133,19 @@ export function askPicture(link, k, s) {
   link.send({ t: 'pic', k, s })
 }
 
+// 0 далеко, 1 скоро, 2 сейчас: телефон считает по скорости, старая версия этого не шлёт
+export function level(m) { return typeof m.c === 'number' ? m.c : isClose(m.d) ? 1 : 0 }
+
 // "168 м", "Поверните налево" -> Через | 168 | метров. Когда идти прямо, до поворота ещё далеко: «Ещё»
-export function phrase(d, i) {
+export function phrase(d, i, lvl) {
   const p = /^\s*([\d.,\s]*\d)\s*(\S*)/.exec(d || '')
   if (!p) return { pre: '', num: d || '', unit: '' }
   const num = p[1]
   const u = p[2].toLowerCase()
   const onward = /прямо|почти|straight|almost/i.test(i || '')
-  if (!/[а-яё]/i.test(p[2] + (i || ''))) return { pre: onward ? '' : 'In', num, unit: p[2] }
+  const russian = /[а-яё]/i.test(p[2] + (i || ''))
+  if (lvl === 2 && !onward) return { pre: '', num: russian ? 'Сейчас' : 'Now', unit: '' }
+  if (!russian) return { pre: onward ? '' : 'In', num, unit: p[2] }
   let unit = p[2]
   if (u === 'м' || u === 'm') {
     const n = parseInt(num.replace(/\s/g, ''), 10)
@@ -178,7 +183,7 @@ export function alive(link) {
 }
 
 // До поворота 50 м и меньше (150 ft)
-export function isClose(d) {
+function isClose(d) {
   const p = /^\s*([\d.,]+)\s*(\S*)/.exec(d || '')
   if (!p) return false
   const n = parseFloat(p[1].replace(',', '.'))

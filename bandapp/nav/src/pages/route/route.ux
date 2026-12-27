@@ -54,7 +54,7 @@
 // Экран маршрута. Открывается поверх главного, свайп «назад» возвращает туда.
 import router from '@system.router'
 import app from '@system.app'
-import { G, keepOn, quiet, buzz, clockText, openLink, alive, isClose, phrase, savePicture, askPicture } from '../../common/shared.js'
+import { G, keepOn, quiet, buzz, clockText, openLink, alive, level, phrase, savePicture, askPicture } from '../../common/shared.js'
 
 // Стрелка показывается в три приёма, что есть, то и видно: гладкая картинка из памяти часов, под ней
 // тонкий контур из блоков (r), а от старой версии телефона грубая сетка 32 x 32 (g)
@@ -139,7 +139,7 @@ export default {
   onNav(m) {
     if (S.exitTimer) { clearTimeout(S.exitTimer); S.exitTimer = null }
     const i = m.i || ''
-    const p = phrase(m.d, i)
+    const p = phrase(m.d, i, level(m))
     this.put('pre', p.pre)
     this.put('num', p.num)
     this.put('unit', p.unit)
@@ -148,7 +148,7 @@ export default {
     this.put('eta', (m.e || []).map((x) => String(x).replace(/\s*ETA$/, '')).join(' · '))
     this.put('fill', typeof m.p === 'number' && m.p >= 0 ? Math.round(m.p * 3) : -1)
     this.put('stale', false)
-    this.put('color', isClose(m.d) ? '#00c48c' : '#ffffff')
+    this.put('color', level(m) ? '#00c48c' : '#ffffff')
     this.put('state', 'step')
     keepOn(true)
     if (m.v) buzz(m.v)
@@ -228,7 +228,7 @@ export default {
       const after = m <= DEMO_NEXT_AT ? DEMO[leg + 1] : null
       this.onNav({
         d: m + ' м', i: d[3], e: ['Демо', 'ещё ' + left + ' м'], p: Math.round(100 - 100 * left / total),
-        k: d[0], nk: after ? after[0] : '',
+        k: d[0], nk: after ? after[0] : '', c: m <= 15 ? 2 : m <= 50 ? 1 : 0,
         v: (m === d[2] && leg > 0) || m === 45 ? d[1] : ''
       })
       m -= 15

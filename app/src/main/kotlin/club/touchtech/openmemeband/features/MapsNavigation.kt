@@ -21,8 +21,8 @@ import club.touchtech.openmemeband.protocol.features.NavCue
 import club.touchtech.openmemeband.protocol.features.NavDemo
 import club.touchtech.openmemeband.protocol.features.NavNotice
 import club.touchtech.openmemeband.protocol.features.NavShape
-import club.touchtech.openmemeband.protocol.features.NavigationVibration
 import club.touchtech.openmemeband.protocol.features.NavigationVibrationTracker
+import club.touchtech.openmemeband.protocol.features.TurnAhead
 import club.touchtech.openmemeband.protocol.features.Vibration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -66,7 +66,7 @@ class MapsNavigation(
     )
 
     /** One step as the band shows it. [arrow] is the picture as [NavShape] rectangles. */
-    data class Shown(val distance: String, val text: String, val arrival: String, val progress: Int, val arrow: String?, val next: String? = null)
+    data class Shown(val distance: String, val text: String, val arrival: String, val progress: Int, val arrow: String?, val next: String? = null, val level: TurnAhead.Level = TurnAhead.Level.FAR)
 
     private data class Step(
         val distance: String,
@@ -80,6 +80,7 @@ class MapsNavigation(
         val isInstruction: Boolean = true,
         /** The turn after this one, when the map app shows it. */
         val next: Icon? = null,
+        val level: TurnAhead.Level = TurnAhead.Level.FAR,
     )
 
     /**
@@ -121,6 +122,7 @@ class MapsNavigation(
     private var demo: Job? = null
     private var lastSentJson: String? = null
     private val vibrationTracker = NavigationVibrationTracker()
+    private val ahead = TurnAhead()
 
     private val layoutsSeen = java.util.Collections.synchronizedSet(HashSet<String>())
     private var updates = 0
@@ -210,13 +212,15 @@ class MapsNavigation(
             if (navKey != null && navKey != key) navKey = null
             lastUpdateAt = now
             if (ic != null) icon = ic
-            val next = read.copy(iconKey = ic?.key ?: icon?.key)
+            if (navKey == null) ahead.reset()
+            val level = if (key == DEMO_KEY) read.level else ahead.update(NavNotice.metres(read.distance), read.text, now)
+            val next = read.copy(iconKey = ic?.key ?: icon?.key, level = level)
             updates++
             val starting = navKey == null
             if (starting) onStarting()
             navKey = key
             if (next == step) return true
-            val turnNews = next.text != step?.text || (NavigationVibration.isCloseDistance(next.distance) && !NavigationVibration.isCloseDistance(step?.distance.orEmpty()))
+            val turnNews = next.text != step?.text || next.level > (step?.level ?: TurnAhead.Level.FAR)
             step = next
             if (starting) {
                 iconSentKey = null
@@ -231,7 +235,7 @@ class MapsNavigation(
                 openLocked(now)
             }
             if (installed) scheduleLocked()
-            shown = Shown(next.distance, next.text, next.eta.joinToString(" · "), next.progress, icon?.rects, next.next?.smallRects)
+            shown = Shown(next.distance, next.text, next.eta.joinToString(" · "), next.progress, icon?.rects, next.next?.smallRects, next.level)
         }
         _status.value = Status(active = true, bandAppInstalled = installed, shown = shown, demo = key == DEMO_KEY)
         return true
@@ -278,7 +282,7 @@ class MapsNavigation(
                 demo = scope.launch {
                     val russian = java.util.Locale.getDefault().language == "ru"
                     for (s in NavDemo.steps(russian)) {
-                        onStep(DEMO_KEY, {}, Step(s.notice.distance, s.notice.instruction, s.notice.arrival, s.progress, null, next = s.next?.let { renderIcon(demoArrow(it)) }), renderIcon(demoArrow(s.turn)))
+                        onStep(DEMO_KEY, {}, Step(s.notice.distance, s.notice.instruction, s.notice.arrival, s.progress, null, next = s.next?.let { renderIcon(demoArrow(it)) }, level = s.level), renderIcon(demoArrow(s.turn)))
                         delay(NavDemo.STEP_MS)
                     }
                     synchronized(lock) { demo = null }
@@ -465,6 +469,7 @@ class MapsNavigation(
                 .put("p", s.progress)
                 .put("k", s.iconKey ?: "")
                 .put("nk", s.next?.key ?: "")
+                .put("c", s.level.ordinal)
             s.traffic?.let { msg.put("tc", JSONArray(it)) }
             val ic = icon
             val grid = ic?.takeIf { it.key == s.iconKey }?.grid
@@ -501,6 +506,7 @@ class MapsNavigation(
                 nowMs = System.currentTimeMillis(),
                 isInstruction = s.isInstruction,
                 progress = s.progress,
+                close = s.level != TurnAhead.Level.FAR,
             )
             if (decision.deferred) dirty = true
             val vibEnabled = settings().navVibration

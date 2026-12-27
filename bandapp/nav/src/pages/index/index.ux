@@ -50,10 +50,10 @@
 // Главный экран: ждёт маршрут, хранит настройки, а в пути принимает свайп «назад» с экрана маршрута.
 // Сообщения те же, что у Navigate 0.9.0 (bandapp/README.md), и ещё alive, nk и ng.
 import router from '@system.router'
-import { G, loadSettings, saveSettings, keepOn, buzz, clockText, openLink, alive, isClose, phrase } from '../../common/shared.js'
+import { G, loadSettings, saveSettings, keepOn, buzz, clockText, openLink, alive, level, phrase } from '../../common/shared.js'
 
 const RETURN_MS = 10000
-const S = { link: null, timer: null, backAt: 0, step: '', close: false }
+const S = { link: null, timer: null, backAt: 0, step: '', close: 0 }
 
 export default {
   private: {
@@ -113,8 +113,8 @@ export default {
     if (m.t === 'nav') {
       if (m.v) buzz(m.v)
       const step = (m.k || '') + '|' + (m.i || '')
-      const near = isClose(m.d)
-      const news = step !== S.step || (near && !S.close)
+      const near = level(m)
+      const news = step !== S.step || near > S.close
       if (this.state === 'settings') { S.step = step; S.close = near; return }
       // Маршрут только начался или подошёл манёвр: показать его
       if (this.state !== 'trip' || (news && G.set.back)) { this.go(); return }
@@ -126,10 +126,10 @@ export default {
   },
 
   showTrip(m, first) {
-    if (first) { S.step = (m.k || '') + '|' + (m.i || ''); S.close = isClose(m.d) }
+    if (first) { S.step = (m.k || '') + '|' + (m.i || ''); S.close = level(m) }
     this.state = 'trip'
     this.put('title', 'Маршрут идёт')
-    const p = phrase(m.d, m.i)
+    const p = phrase(m.d, m.i, level(m))
     const i = m.i || ''
     this.put('detail', [p.pre, p.num, p.unit, i.charAt(0).toLowerCase() + i.slice(1)].filter((x) => x).join(' '))
   },

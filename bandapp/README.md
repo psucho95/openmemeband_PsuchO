@@ -65,6 +65,7 @@ Seen on a Band 10 (firmware 3.2.7, Vela 3.6.1, API level 2):
 | band → phone | `need` | Got a new arrow key without its picture: resend |
 | phone → band | `nav` (plus fork) | `nk` the key of the turn after this one, `""` when unknown, and `ng` its picture, sent like `g` |
 | phone → band | `nav` for build 1004 | `r` and `nr` instead of `g` and `ng`: finer outlines, x y w h in px as two base-36 digits each (`NavShape.kt`), for 192 px and 64 px squares |
+| phone → band | `nav` (plus fork) | `c`: 0 far from the turn, 1 soon, 2 now, by time rather than distance (`TurnAhead.kt`) |
 | band → phone | `pic` (build 1004) | Asks for the smooth picture `k` in style `s`: `w` white, `g` green, `n` small |
 | phone → band | `pic` (build 1004) | `k`, `s` and `b`, the PNG in base64. The app saves it to a file and shows that |
 | band → phone | `ok` / `alive` (build 1003) | Got a new picture / still open, about every 9 s: silence during a trip means the app was closed, and the phone opens it again at the next turn |

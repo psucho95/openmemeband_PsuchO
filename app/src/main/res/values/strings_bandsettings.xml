@@ -40,8 +40,8 @@
     <string name="bandsettings_nav_vib_arrival">Arrived</string>
     <string name="bandsettings_nav_vib_arrival_rhythm">3 long</string>
     <string name="bandsettings_nav_vib_update_note">Update Navigate on your band to 0.9.0+ to use turn vibration patterns.</string>
-    <string name="bandsettings_nav_vib_hint">Buzzes on each new turn and again within 50 m (150 ft).</string>
-    <string name="bandsettings_nav_vib_hint_test">Buzzes on each new turn and again within 50 m (150 ft). Tap a pattern to feel it on your band.</string>
+    <string name="bandsettings_nav_vib_hint">Buzzes on each new turn and again just before it: 50 m on foot, 150–200 m in a car.</string>
+    <string name="bandsettings_nav_vib_hint_test">Buzzes on each new turn and again just before it: 50 m on foot, 150–200 m in a car. Tap a pattern to feel it on your band.</string>
     <string name="bandsettings_nav_shows">During a trip the band shows</string>
     <string name="bandsettings_nav_shows_arrow">Maps’ turn arrow</string>
     <string name="bandsettings_nav_shows_distance">Distance to turn</string>

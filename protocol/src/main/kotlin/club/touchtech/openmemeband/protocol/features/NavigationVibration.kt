@@ -553,7 +553,8 @@ public class NavigationVibrationTracker(
 
     /**
      * Read-only evaluation of a step at [nowMs]. Call [commitStep] only once the step (and its
-     * vibration, if [StepVibrationDecision.cue] != null and enabled) has been delivered.
+     * vibration, if [StepVibrationDecision.cue] != null and enabled) has been delivered. [close] is
+     * when to buzz the second time: within 50 m, or earlier at speed ([TurnAhead]).
      */
     public fun evaluateStep(
         distance: String,
@@ -563,10 +564,10 @@ public class NavigationVibrationTracker(
         nowMs: Long,
         isInstruction: Boolean = true,
         progress: Int = -1,
+        close: Boolean = NavigationVibration.isCloseDistance(distance),
     ): StepVibrationDecision {
         val normInstr = NavigationVibration.normalizeInstruction(instruction)
         val cue = NavigationVibration.classify(instruction, iconGrid, isInstruction)
-        val close = NavigationVibration.isCloseDistance(distance)
         // Use normalized text + classified cue when text exists so 1-pixel arrow hash flicker on
         // the same street/direction never triggers repeated buzzes.
         val stepKey = if (normInstr.isNotEmpty()) "$normInstr|${cue.code}" else "${iconKey.orEmpty()}|${cue.code}"
