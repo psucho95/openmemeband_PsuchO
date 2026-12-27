@@ -60,7 +60,8 @@ const TEXT = {
 export function t(k) { return TEXT[G.set.lang][k] }
 
 // Телефону нужны две настройки: от early зависит вибрация, на lang он говорит в своём демо
-export function forPhone() { return { early: G.set.early ? 1 : 0, lang: G.set.lang } }
+// b - номер этой сборки: телефон отвечает, даже если список приложений часов ещё не прочитал
+export function forPhone() { return { b: 1012, early: G.set.early ? 1 : 0, lang: G.set.lang } }
 
 export function loadSettings(done) {
   if (G.loaded) { done(); return }

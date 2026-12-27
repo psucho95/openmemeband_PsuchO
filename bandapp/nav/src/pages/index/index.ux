@@ -31,7 +31,7 @@ import router from '@system.router'
 import { G, t, loadSettings, keepOn, buzz, clockText, openLink, alive, level, phrase } from '../../common/shared.js'
 
 const RETURN_MS = 10000
-const S = { link: null, timer: null, backAt: 0, step: '', close: 0 }
+const S = { link: null, timer: null, backAt: 0, takenAt: Date.now(), step: '', close: 0 }
 
 export default {
   private: {
@@ -64,6 +64,7 @@ export default {
   },
 
   take() {
+    S.takenAt = Date.now()
     if (S.link) S.link.stop()
     S.link = openLink(this)
   },
@@ -83,6 +84,8 @@ export default {
     if (G.inRoute || G.inSettings) return
     this.put('clock', clockText())
     alive(S.link)
+    // Телефон мог спать и не услышать: здороваться снова, пока не ответит
+    if ((this.state === 'wait' || this.state === 'off') && Date.now() - S.takenAt > 10000) this.take()
     if (!G.trip) return
     keepOn(true)
     if (this.state === 'trip' && G.set.back && Date.now() - S.backAt > RETURN_MS) this.go()

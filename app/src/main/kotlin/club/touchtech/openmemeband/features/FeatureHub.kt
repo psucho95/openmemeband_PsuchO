@@ -87,7 +87,7 @@ class FeatureHub(private val context: Context, private val manager: BandManager)
         faceChanged = { id -> context.communityStore.forgetInstalled((manager.link.value as? LinkState.Connected)?.address, id) },
     )
     val storage = StorageLeft(connection, scope) { bandSettings.awaitConnectReads() }
-    val bandApps = BandAppLink(connection, scope, files.apps)
+    val bandApps = BandAppLink(connection, scope, files.apps, askList = files::refreshAppList)
     val navigation = MapsNavigation(context, bandApps, connection, scope, current)
     val qrCodes = QrCodes(context, bandApps, scope)
     val health = HealthHub(context, connection, scope)
@@ -180,6 +180,7 @@ class FeatureHub(private val context: Context, private val manager: BandManager)
                 runCatching { calendar.onReady() }.onFailure { LogBook.w("Calendar sync failed", it) }
                 runCatching { contacts.onReady() }.onFailure { LogBook.w("Contacts sync failed", it) }
                 runCatching { sos.onReady() }.onFailure { LogBook.w("SOS read failed", it) }
+                navigation.rescan()
                 runCatching { cycle.onReady() }.onFailure { LogBook.w("Cycle sync failed", it) }
                 // Waits a little first: a newer login cancels that wait, which is no failure.
                 runCatching { health.onReady() }.onFailure { if (it !is CancellationException) LogBook.w("Activity sync start failed", it) }

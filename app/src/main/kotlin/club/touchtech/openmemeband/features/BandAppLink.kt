@@ -26,6 +26,8 @@ class BandAppLink(
     private val connection: BandConnection,
     private val scope: CoroutineScope,
     private val apps: StateFlow<List<BandApp>?>,
+    /** Asks the band for its app list again. */
+    private val askList: () -> Unit = {},
 ) {
     interface Handler {
         /** The app started and was told we're here: it can take messages now. */
@@ -40,6 +42,14 @@ class BandAppLink(
     /** The fingerprint the band last sent with each app's 20/6, which may be fresher than the list's. */
     private val fingerprints = ConcurrentHashMap<String, ByteArray>()
 
+    /**
+     * Our apps as last seen, kept over reconnects. The list is read once per login and may come late
+     * or not at all; without this an app that is open and asking would get no answer until then.
+     */
+    private val known = ConcurrentHashMap<String, BandApp>()
+
+    @Volatile private var askedAt = 0L
+
     private var sent = 0
     private var received = 0
     private var opens = 0
@@ -52,7 +62,26 @@ class BandAppLink(
         handlers[packageName] = handler
     }
 
-    fun installed(packageName: String): BandApp? = apps.value?.firstOrNull { it.packageName == packageName }
+    fun installed(packageName: String): BandApp? {
+        val list = apps.value
+        if (list == null) wantList()
+        return list?.firstOrNull { it.packageName == packageName } ?: known[packageName]
+    }
+
+    private fun wantList() {
+        val now = System.currentTimeMillis()
+        if (!connection.isReady || now - askedAt < ASK_EVERY_MS) return
+        askedAt = now
+        LogBook.i("Band app list not read yet: asking for it")
+        askList()
+    }
+
+    /** An app of ours that talks to us is there, whatever the list says. */
+    private fun remember(packageName: String, fingerprint: ByteArray?, versionCode: Int?) {
+        val old = installed(packageName)
+        val print = fingerprint ?: old?.fingerprint ?: fingerprints[packageName] ?: return
+        known[packageName] = BandApp(packageName, old?.name ?: packageName, versionCode ?: old?.versionCode, old?.canRemove ?: true, print)
+    }
 
     /** 20/4: open the app on the band. It then asks for us (20/6), and the handler hears onConnected. */
     fun open(packageName: String): Boolean {
@@ -75,7 +104,11 @@ class BandAppLink(
     fun onBand(event: Incoming) {
         when (event) {
             is Incoming.AppStatusRequest -> onStatusRequest(event)
-            is Incoming.AppList -> if (!event.failed) announce(event.apps)
+            is Incoming.AppList -> if (!event.failed) {
+                known.keys.retainAll(event.apps.map { it.packageName }.toSet())
+                event.apps.filter { it.packageName.startsWith(OUR_PREFIX) }.forEach { known[it.packageName] = it }
+                announce(event.apps)
+            }
             is Incoming.AppMessage -> onMessage(event)
             else -> Unit
         }
@@ -100,6 +133,7 @@ class BandAppLink(
         LogBook.i("Band app asks for its phone side: ${label(event.packageName)}")
         if (!ours) return
         event.fingerprint?.let { fingerprints[event.packageName] = it }
+        remember(event.packageName, event.fingerprint, null)
         connection.send(QuickApps.phoneAppStatus(event.packageName, event.fingerprint, QuickApps.STATUS_CONNECTED), "band app phone status")
         handlers[event.packageName]?.let { h -> scope.launch { runCatching { h.onConnected() }.onFailure { LogBook.w("Band app handler failed", it) } } }
     }
@@ -108,6 +142,7 @@ class BandAppLink(
         received++
         if (event.packageName.startsWith(OUR_PREFIX) && kindOf(event.payload) == "hello") {
             hellos++
+            remember(event.packageName, null, buildOf(event.payload))
             send(event.packageName, WELCOME)
         }
         handlers[event.packageName]?.let { h ->
@@ -120,6 +155,10 @@ class BandAppLink(
     /** The `t` of a message, without keeping or logging anything else from it. */
     private fun kindOf(payload: ByteArray): String? =
         runCatching { JSONObject(payload.decodeToString()).optString("t") }.getOrNull()
+
+    /** `b` of a hello: the build of the app that says it. */
+    private fun buildOf(payload: ByteArray): Int? =
+        runCatching { JSONObject(payload.decodeToString()).optInt("b") }.getOrNull()?.takeIf { it > 0 }
 
     private fun fingerprintOf(app: BandApp): ByteArray? = fingerprints[app.packageName] ?: app.fingerprint
 
@@ -136,6 +175,7 @@ class BandAppLink(
     )
 
     companion object {
+        private const val ASK_EVERY_MS = 5_000L
         const val OUR_PREFIX = "club.touchtech.openmemeband"
         private val WELCOME = JSONObject().put("t", "welcome").toString()
     }

@@ -1,6 +1,7 @@
 package club.touchtech.openmemeband.features
 
 import android.app.Notification
+import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -12,6 +13,10 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.scale
@@ -139,6 +144,51 @@ class MapsNavigation(
 
     init {
         link.register(NAV_APP, this)
+        scope.launch { watchForFreezes() }
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+
+    /** The map app is in front on the phone: its notification is up but shows no step. */
+    @Volatile private var inFront = false
+
+    private val _frozen = MutableStateFlow(0L)
+
+    /** When the phone last kept this app from running for a while, or 0: directions come late then, or not at all. */
+    val frozen: StateFlow<Long> = _frozen.asStateFlow()
+
+    /** Uptime doesn't count the phone's own sleep, so a long gap means this app alone was stopped. */
+    private suspend fun watchForFreezes() {
+        while (true) {
+            val before = SystemClock.uptimeMillis()
+            delay(FREEZE_CHECK_MS)
+            val gap = SystemClock.uptimeMillis() - before - FREEZE_CHECK_MS
+            if (gap > FREEZE_MS) {
+                _frozen.value = System.currentTimeMillis()
+                LogBook.w("The phone froze this app for ${gap / 1000} s${if (navKey != null) " during a trip" else ""}")
+                rescan()
+            }
+        }
+    }
+
+    /**
+     * Reads the notifications that are up right now. A trip can start, or end, without us hearing of it:
+     * while the app was frozen or updated, or before notification access was connected.
+     */
+    fun rescan() {
+        main.post {
+            val listener = BandNotificationListener.active
+            if (listener == null) {
+                LogBook.w("Notification access isn't connected: asking for it")
+                runCatching { NotificationListenerService.requestRebind(ComponentName(context, BandNotificationListener::class.java)) }
+                return@post
+            }
+            val up = runCatching { listener.activeNotifications }.getOrNull() ?: return@post
+            val key = navKey
+            if (key != null && key != DEMO_KEY && up.none { it.key == key }) finish(key)
+            up.filter { it.packageName == MAPS || MoreMaps.handles(it.packageName) }
+                .forEach { sbn -> runCatching { onPosted(sbn) }.onFailure { LogBook.w("Navigation update failed", it) } }
+        }
     }
 
     private fun bandApp() = link.installed(NAV_APP)
@@ -184,6 +234,7 @@ class MapsNavigation(
         logLayout(sbn)
         val isNav = reading != null || sbn.notification.category == Notification.CATEGORY_NAVIGATION
         if (!isNav) return false
+        if (reading == null) inFront = true
         if (reading == null || !settings().navOn) return true
         val notice = reading.notice
         val ic = reading.arrow?.let { d -> runCatching { renderIcon(d) }.onFailure { LogBook.w("Navigation icon failed", it) }.getOrNull() }
@@ -213,6 +264,8 @@ class MapsNavigation(
             // Two apps navigating at once: the first one keeps the band until it goes quiet.
             if (navKey != null && navKey != key && now - lastUpdateAt < OTHER_APP_QUIET_MS) return true
             if (navKey != null && navKey != key) navKey = null
+            // Nothing for so long: the end of the last trip was missed, this is another one.
+            if (navKey == key && key != DEMO_KEY && now - lastUpdateAt > OLD_TRIP_MS) navKey = null
             lastUpdateAt = now
             if (ic != null) icon = ic
             if (navKey == null) ahead.reset()
@@ -222,6 +275,13 @@ class MapsNavigation(
             val starting = navKey == null
             if (starting) onStarting()
             navKey = key
+            val left = inFront
+            inFront = false
+            // The map app was just left on the phone, as at the start of a trip: the band's turn, if it isn't on already.
+            if (left && !starting && opening?.isActive != true && now - heardAt > QUIET_APP_MS) {
+                LogBook.i("The map app was left: opening the band app")
+                openLocked(now)
+            }
             if (next == step) return true
             val turnNews = next.text != step?.text || next.level > (step?.level ?: TurnAhead.Level.FAR)
             step = next
@@ -425,6 +485,7 @@ class MapsNavigation(
                 }
                 sendClock()
                 sendNow(allowVibration = false)
+                if (navKey == null) rescan()
             }
             "pic" -> runCatching { sendPicture(json.optString("k"), json.optString("s")) }.onFailure { LogBook.w("Turn picture failed", it) }
             "need" -> {
@@ -772,7 +833,10 @@ class MapsNavigation(
     }
 
     fun onBandAppsChanged() {
+        val had = _status.value.bandAppInstalled
         _status.value = _status.value.copy(bandAppInstalled = bandApp() != null)
+        // It may have said hello before we could answer.
+        if (!had && bandApp() != null && System.currentTimeMillis() - heardAt < ALIVE_MS) onConnected()
     }
 
     fun report(): List<String> = listOf(
@@ -798,6 +862,12 @@ class MapsNavigation(
         private const val DEMO_KEY = "demo"
 
         private const val OPEN_TRIES = 4
+        private const val FREEZE_CHECK_MS = 5_000L
+        private const val FREEZE_MS = 10_000L
+        private const val OLD_TRIP_MS = 600_000L
+
+        /** The band app says `alive` about every 9 s. */
+        private const val QUIET_APP_MS = 12_000L
 
         /** Navigate build 1003 (Redmi Watch 6): says `alive` while it's open. */
         private const val ALIVE_APP_MIN_VERSION = 1003

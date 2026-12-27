@@ -1,5 +1,9 @@
 package club.touchtech.openmemeband.ui.bandsettings
 
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,6 +49,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import club.touchtech.openmemeband.R
 import club.touchtech.openmemeband.bandManager
 import club.touchtech.openmemeband.data.LinkState
+import club.touchtech.openmemeband.features
 import club.touchtech.openmemeband.features.BundledApp
 import club.touchtech.openmemeband.features.FileJob
 import club.touchtech.openmemeband.features.MapsNavigation
@@ -202,6 +207,19 @@ fun NavigationScreen() {
         item {
             Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Only while it's missing: without it there are no directions to show.
+                val frozen by context.features.navigation.frozen.collectAsStateWithLifecycle()
+                val limited = remember(resume) { context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == false }
+                if (limited || frozen > 0) {
+                    Note(
+                        R.drawable.ic_notifications_active,
+                        stringResource(if (frozen > 0) R.string.nav_frozen else R.string.nav_limited),
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                            }
+                        },
+                    )
+                }
                 if (!hasAccess) Note(R.drawable.ic_notifications_active, stringResource(R.string.bandsettings_nav_note_access), onClick = { perms.ask(Perm.NOTIFICATION_ACCESS) })
             }
         }

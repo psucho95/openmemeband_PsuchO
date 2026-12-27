@@ -15,6 +15,7 @@ class BandNotificationListener : NotificationListenerService() {
         active = this
         LogBook.i("Notification access connected")
         features.music.onListenerConnected()
+        features.navigation.rescan()
     }
 
     override fun onListenerDisconnected() {
