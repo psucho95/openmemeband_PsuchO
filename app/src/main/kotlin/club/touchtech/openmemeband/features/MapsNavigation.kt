@@ -137,12 +137,6 @@ class MapsNavigation(
     private var liveUpdateLayout = 0
     private var olderLayout = 0
 
-    /** A map app's trip notification: shows a step, is up without one (the app itself is in front), or is gone. */
-    enum class MapNews { STEP, UP, GONE }
-
-    /** The map on the watch hears it first. True when it takes the trip: then there are no directions for it here. */
-    @Volatile var onMap: ((String, MapNews) -> Boolean)? = null
-
     init {
         link.register(NAV_APP, this)
     }
@@ -190,10 +184,6 @@ class MapsNavigation(
         logLayout(sbn)
         val isNav = reading != null || sbn.notification.category == Notification.CATEGORY_NAVIGATION
         if (!isNav) return false
-        if (onMap?.invoke(sbn.packageName, if (reading != null) MapNews.STEP else MapNews.UP) == true) {
-            handOver(sbn.key)
-            return true
-        }
         if (reading == null || !settings().navOn) return true
         val notice = reading.notice
         val ic = reading.arrow?.let { d -> runCatching { renderIcon(d) }.onFailure { LogBook.w("Navigation icon failed", it) }.getOrNull() }
@@ -358,26 +348,7 @@ class MapsNavigation(
 
     fun onRemoved(sbn: StatusBarNotification) {
         if (sbn.packageName != MAPS && !MoreMaps.handles(sbn.packageName)) return
-        if (sbn.isOngoing || sbn.notification.category == Notification.CATEGORY_NAVIGATION) onMap?.invoke(sbn.packageName, MapNews.GONE)
         finish(sbn.key)
-    }
-
-    /** The map shows this trip from now on: Navigate goes back to its first screen, without an arrival. */
-    private fun handOver(key: String) {
-        val installed = bandApp() != null
-        synchronized(lock) {
-            if (key != navKey) return
-            opening?.cancel()
-            opening = null
-            navKey = null
-            step = null
-            dirty = false
-            pending?.cancel()
-            pending = null
-            vibrationTracker.reset()
-            if (installed) link.send(NAV_APP, JSONObject().put("t", "idle").toString())
-        }
-        _status.value = Status(active = false, bandAppInstalled = installed)
     }
 
     /** The trip shown under [key] is over. */
