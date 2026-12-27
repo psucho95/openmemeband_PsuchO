@@ -8,8 +8,8 @@ interface IShellScreen {
     /** Makes the hidden screen and opens the app on it. Null when it worked, else what went wrong. */
     String start(int width, int height, int below, int dpi, String component) = 1;
 
-    /** The screen as a JPEG of at most maxBytes. Empty when nothing has changed since the last one, unless always is set. */
-    byte[] frame(int maxBytes, boolean always) = 2;
+    /** The screen as a JPEG of at most maxBytes. Empty when nothing has changed since the last one, unless always is set. small: two thirds of the size. */
+    byte[] frame(int maxBytes, boolean always, boolean small) = 2;
 
     void tap(int x, int y) = 3;
 

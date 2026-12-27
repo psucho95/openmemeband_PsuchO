@@ -17,7 +17,7 @@
     <string name="screen_large">Крупнее</string>
     <string name="screen_app_maps">Карты</string>
     <string name="screen_app_navigator">Навигатор</string>
-    <string name="screen_stats">Кадров: %1$d\nПотеряно: %2$d\nПоследний: %3$.1f КБ\nза %4$.1f с</string>
+    <string name="screen_stats">%1$.1f кадра в секунду\nПоследний: %2$.1f КБ\nПередача: %3$d мс\nПоказ: %4$d мс\nПотеряно: %5$d</string>
     <string name="screen_refused">часы получили снимок, но не смогли показать (%1$s)</string>
     <string name="screen_no_answer">часы не ответили на снимок</string>
     <string name="screen_auto_ready">Готово. Начните маршрут в Яндексе, потом сверните его или погасите телефон.</string>
@@ -31,7 +31,7 @@
     <string name="screen_mode_steps">Подсказки</string>
     <string name="screen_mode_map">Карту</string>
     <string name="screen_steps_sub">«Навигация» работает как раньше, карта не включается.</string>
-    <string name="screen_pan">Двигать карту пальцем</string>
+    <string name="screen_pan">Свайпы на часах: листать и двигать карту</string>
     <string name="screen_auto_sub">Карта вместо подсказок. Откроется, когда вы свернёте Яндекс или погасите телефон, и закроется, когда маршрут закончен или вы открыли Яндекс здесь.</string>
     <string name="screen_panel">Нижняя плашка Яндекса (спрятано на %1$d):</string>
     <string name="screen_panel_fold">Свернуть</string>

@@ -24,8 +24,9 @@ import router from '@system.router'
 import file from '@system.file'
 import { G, keepOn, openLink, decode } from '../../common/shared.js'
 
-const S = { link: null, timer: null, n: 0, parts: [], got: 0, slot: 0, files: [], shown: null, wait: null, down: null, last: null, dotTimer: null, any: false, seenAt: 0, hidden: false }
+const S = { link: null, timer: null, n: 0, parts: [], got: 0, slot: 0, files: [], shown: null, wait: null, down: null, last: null, dotTimer: null, any: false, seenAt: 0, hidden: false, busy: false, next: null, late: 0 }
 const SHOW_MS = 1500 // дольше этого показа не ждём: событие complete может и не прийти
+const LATE_MS = 120 // а если оно не приходит никогда, ждать его незачем
 const SWIPE_PX = 20
 const WAIT = 'Открываю карту на телефоне'
 
@@ -33,7 +34,7 @@ export default {
   private: { low: '', up: '', note: '', dot: false, dotX: 0, dotY: 0 },
 
   onInit() {
-    Object.assign(S, { n: 0, parts: [], got: 0, slot: 0, files: [], shown: null, wait: null, down: null, last: null, dotTimer: null, any: false, seenAt: Date.now(), hidden: false })
+    Object.assign(S, { n: 0, parts: [], got: 0, slot: 0, files: [], shown: null, wait: null, down: null, last: null, dotTimer: null, any: false, seenAt: Date.now(), hidden: false, busy: false, next: null, late: 0 })
     this.note = WAIT
     S.link = openLink(this)
     this.tell(true)
@@ -91,11 +92,14 @@ export default {
     let at = 0
     for (let i = 0; i < S.parts.length; i++) { all.set(S.parts[i], at); at += S.parts[i].length }
     S.parts = []
-    this.write(m.n, all)
+    // Снимок здесь: телефон может слать следующий, пока этот рисуется
+    if (S.link) S.link.send({ t: 'mg', n: m.n })
+    if (S.busy) S.next = { n: m.n, all }; else this.write(m.n, all)
   },
 
   write(n, all) {
     const started = Date.now()
+    S.busy = true
     // Имя каждый раз новое: картинку со старым именем часы берут из кэша
     const uri = 'internal://files/map_' + started + '.jpg'
     const no = (d, code) => this.bad(n, started, 'w' + (code || ''))
@@ -107,7 +111,7 @@ export default {
           S.files.push(uri)
           S.shown = { n, started }
           if (S.wait) clearTimeout(S.wait)
-          S.wait = setTimeout(() => this.shown(S.slot, true), SHOW_MS)
+          S.wait = setTimeout(() => this.shown(S.slot, true), S.late > 1 ? LATE_MS : SHOW_MS)
           S.slot = 1 - S.slot
           if (S.slot) this.up = uri; else this.low = uri
         },
@@ -119,6 +123,15 @@ export default {
   bad(n, started, why) {
     if (!S.any) this.note = 'Снимок не показался (' + why + ')'
     if (S.link) S.link.send({ t: 'ma', n, ok: 0, w: Date.now() - started, e: why })
+    this.after()
+  },
+
+  // Пришедший тем временем снимок
+  after() {
+    S.busy = false
+    const x = S.next
+    S.next = null
+    if (x) this.write(x.n, x.all)
   },
 
   lowShown() { this.shown(0, false) },
@@ -129,12 +142,14 @@ export default {
     const s = S.shown
     if (!s || (!late && slot !== S.slot)) return
     S.shown = null
+    S.late = late ? S.late + 1 : 0
     if (S.wait) { clearTimeout(S.wait); S.wait = null }
     if (S.slot === 0) this.up = ''
     S.any = true
     if (this.note !== '') this.note = ''
     if (S.link) S.link.send({ t: 'ma', n: s.n, ok: 1, w: Date.now() - s.started, l: late ? 1 : 0 })
     while (S.files.length > 2) this.drop(S.files.shift())
+    this.after()
   },
 
   noPicture() {
@@ -151,7 +166,7 @@ export default {
     const p = (e && e.touches && e.touches[0]) || (e && e.changedTouches && e.changedTouches[0])
     return p ? { x: Math.round(p.clientX), y: Math.round(p.clientY) } : null
   },
-  onDown(e) { const p = this.point(e); S.down = p ? { x: p.x, y: p.y, at: Date.now() } : null; S.last = p },
+  onDown(e) { const p = this.point(e); S.down = p ? { x: p.x, y: p.y, at: Date.now() } : null; S.last = p; if (p) this.mark(p) },
   onMove(e) { const p = this.point(e); if (p) S.last = p },
   onUp(e) {
     const a = S.down
@@ -161,14 +176,16 @@ export default {
     const tap = Math.abs(b.x - a.x) < SWIPE_PX && Math.abs(b.y - a.y) < SWIPE_PX
     // Сдвиг уводит карту от машины, поэтому по умолчанию работают только нажатия
     if (!tap && !G.pan) return
-    if (tap) S.link.send({ t: 'mt', x: a.x, y: a.y })
+    if (tap) S.link.send({ t: 'mt', x: a.x, y: a.y, d: Date.now() - a.at })
     else S.link.send({ t: 'ms', x: a.x, y: a.y, x1: b.x, y1: b.y, d: Date.now() - a.at })
-    // Ответ карты придёт со следующим снимком, а точка сразу показывает, что касание принято
+  },
+  // Ответ карты придёт со следующим снимком, а точка сразу показывает, что касание принято
+  mark(b) {
     this.dotX = b.x - 22
     this.dotY = b.y - 22
     this.dot = true
     if (S.dotTimer) clearTimeout(S.dotTimer)
-    S.dotTimer = setTimeout(() => { this.dot = false }, 500)
+    S.dotTimer = setTimeout(() => { this.dot = false }, 300)
   }
 }
 </script>

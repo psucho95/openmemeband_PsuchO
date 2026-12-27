@@ -124,7 +124,7 @@ internal fun WatchScreenCard(screen: WatchScreen, have: Int?, shipped: Int?, bus
                 Image(picture, null, Modifier.width(168.dp).height(200.dp).clip(RoundedCornerShape(38.dp)), contentScale = ContentScale.FillBounds)
                 if (s.pictures + s.lost > 0) {
                     Text(
-                        stringResource(R.string.screen_stats, s.pictures, s.lost, s.bytes / 1024f, s.tookMs / 1000f),
+                        stringResource(R.string.screen_stats, s.perSecond, s.bytes / 1024f, s.transferMs.toInt(), s.showMs.toInt(), s.lost),
                         style = Omb.text.meta,
                         color = c.textSecondary,
                     )

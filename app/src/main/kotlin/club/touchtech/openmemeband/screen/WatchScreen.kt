@@ -61,7 +61,9 @@ class WatchScreen(
         val pictures: Int = 0,
         val lost: Int = 0,
         val bytes: Int = 0,
-        val tookMs: Long = 0,
+        val transferMs: Long = 0,
+        val showMs: Long = 0,
+        val perSecond: Float = 0f,
         val picture: ByteArray? = null,
     )
 
@@ -90,7 +92,6 @@ class WatchScreen(
     @Volatile var preview = false
     private var number = 0
 
-    @Volatile private var waiting: Pair<Int, CompletableDeferred<JSONObject>>? = null
     @Volatile private var redraw = false
     @Volatile private var seenAt = 0L
 
@@ -264,7 +265,6 @@ class WatchScreen(
         guard = null
         opener?.cancel()
         opener = null
-        waiting = null
         val was = _state.value.stage
         if (was == Stage.RUNNING || was == Stage.STARTING) {
             tell(false)
@@ -352,11 +352,15 @@ class WatchScreen(
     private suspend fun stream(s: IShellScreen) {
         val pace = PictureStream()
         var previewAt = 0L
+        var rough = false
+        val times = ArrayDeque<Long>()
+        flights.clear()
         while (_state.value.stage == Stage.RUNNING) {
             // The page says every 3 s that it's open; one that went quiet was closed or the watch is out of reach.
             if (_state.value.watching && SystemClock.elapsedRealtime() - seenAt > GONE_MS) _state.update { it.copy(watching = false) }
             val watching = _state.value.watching && connection.isReady
             val now = System.currentTimeMillis()
+            if (!watching) flights.clear()
             // Nobody is looking: no pictures are taken at all.
             if (!watching && !preview) {
                 changedAt = SystemClock.elapsedRealtime()
@@ -368,47 +372,83 @@ class WatchScreen(
                 delay(300)
                 continue
             }
+            if (watching && flights.isNotEmpty()) {
+                // One picture may be on its way while the watch still draws the one before.
+                val last = flights.last()
+                val ok = withTimeoutOrNull(LOST_MS) {
+                    last.got.await()
+                    if (flights.size > 1) flights.first().shown.await()
+                    true
+                }
+                if (ok == null) {
+                    flights.clear()
+                    pace.onLost()
+                    redraw = true
+                    _state.update { it.copy(lost = pace.lost, error = context.getString(R.string.screen_no_answer)) }
+                    LogBook.i("Hidden screen: no answer to ${last.bytes} bytes in pieces of ${pace.pieceChars}")
+                    continue
+                }
+                while (flights.firstOrNull()?.shown?.isCompleted == true) {
+                    val f = flights.removeFirst()
+                    val answer = f.shown.await()
+                    landed(f, answer, pace, times)
+                    if (answer.optInt("ok") != 1) redraw = true
+                }
+            }
             val again = redraw || !watching
             redraw = false
-            val picture = runCatching { s.frame(if (watching) pace.maxBytes else PREVIEW_BYTES, again) }.getOrElse {
+            val moving = runCatching { s.frame(if (watching) pace.maxBytes else PREVIEW_BYTES, again, watching && pace.small) }.getOrElse {
                 // A cancelled job isn't a failure of the screen.
                 if (_state.value.stage == Stage.RUNNING) fail(it.message ?: it.javaClass.simpleName)
                 return
             }
+            // Nothing moves any more: one sharp picture instead of the last quick one.
+            val sharp = moving.isEmpty() && watching && rough && System.currentTimeMillis() - previewAt > STILL_MS
+            val picture = if (sharp) runCatching { s.frame(pace.sharpBytes, true, false) }.getOrDefault(ByteArray(0)) else moving
             if (picture.isEmpty()) {
-                delay(250)
+                delay(if (watching) POLL_MS else 250)
                 continue
             }
-            previewAt = now
-            if (!again || !watching) changedAt = SystemClock.elapsedRealtime()
+            previewAt = System.currentTimeMillis()
+            if (!sharp && (!again || !watching)) changedAt = SystemClock.elapsedRealtime()
             if (!watching) {
                 _state.update { it.copy(picture = picture) }
                 continue
             }
-            val n = ++number
-            val shown = CompletableDeferred<JSONObject>()
-            waiting = n to shown
-            val body = Base64.encodeToString(picture, Base64.NO_WRAP)
-            PictureStream.messages(n, body, pace.pieceChars).forEach { link.send(MAP_APP, it) }
-            val answer = withTimeoutOrNull(LOST_MS) { shown.await() }
-            val arrived = answer?.optInt("ok") == 1
-            val took = System.currentTimeMillis() - now
-            if (arrived) {
-                pace.onShown(picture.size, took)
-            } else {
-                if (answer != null) pace.onRefused() else pace.onLost()
-                redraw = true
-            }
-            val error = when {
-                arrived -> null
-                answer != null -> context.getString(R.string.screen_refused, answer.optString("e"))
-                else -> context.getString(R.string.screen_no_answer)
-            }
-            _state.update { it.copy(error = error, pictures = pace.delivered, lost = pace.lost, bytes = picture.size, tookMs = took, picture = picture) }
-            if (pace.delivered % 20 == 1 || !arrived) {
-                // From the watch: ms to write and show it, l when it never said "shown", e when it can't draw it.
-                LogBook.i("Hidden screen: ${picture.size} bytes in pieces of ${pace.pieceChars}, ${if (arrived) "$took ms" else if (answer != null) "refused" else "lost"} ${answer ?: ""}")
-            }
+            rough = !sharp
+            val flight = Flight(++number, picture.size, System.currentTimeMillis())
+            flights.addLast(flight)
+            // Shown on the phone's page too, but not faster than anyone can see there.
+            if (preview) _state.update { it.copy(picture = picture) }
+            PictureStream.messages(flight.n, Base64.encodeToString(picture, Base64.NO_WRAP), pace.pieceChars).forEach { link.send(MAP_APP, it) }
+        }
+    }
+
+    /** A picture sent to the watch: [got] when all of it has arrived, [shown] when it's on the screen or can't be. */
+    private class Flight(val n: Int, val bytes: Int, val sentAt: Long) {
+        val got = CompletableDeferred<Long>()
+        val shown = CompletableDeferred<JSONObject>()
+    }
+
+    private val flights = java.util.concurrent.ConcurrentLinkedDeque<Flight>()
+
+    private suspend fun landed(f: Flight, answer: JSONObject, pace: PictureStream, times: ArrayDeque<Long>) {
+        val now = System.currentTimeMillis()
+        val transfer = f.got.await() - f.sentAt
+        val show = answer.optLong("w")
+        val ok = answer.optInt("ok") == 1
+        if (ok) pace.onShown(f.bytes, transfer, show) else pace.onRefused()
+        times.addLast(now)
+        while (times.first() < now - RATE_OVER_MS) times.removeFirst()
+        _state.update {
+            it.copy(
+                error = if (ok) null else context.getString(R.string.screen_refused, answer.optString("e")),
+                pictures = pace.delivered, lost = pace.lost, bytes = f.bytes, transferMs = transfer, showMs = show,
+                perSecond = times.size * 1000f / RATE_OVER_MS,
+            )
+        }
+        if (pace.delivered % 40 == 1 || !ok) {
+            LogBook.i("Hidden screen: ${f.bytes} bytes in pieces of ${pace.pieceChars}, $transfer ms to arrive, ${times.size} in ${RATE_OVER_MS / 1000} s, $answer")
         }
     }
 
@@ -425,8 +465,17 @@ class WatchScreen(
                 if (on && json.optInt("f") == 1) redraw = true
                 _state.update { it.copy(watching = on) }
             }
-            "ma" -> waiting?.let { (n, shown) -> if (json.optInt("n") == n) shown.complete(json) }
-            "mt" -> touch { tap(json.optInt("x"), json.optInt("y")) }
+            // mg: all of it is there. ma: it's on the screen; the first map app only says that.
+            "mg", "ma" -> flights.firstOrNull { it.n == json.optInt("n") }?.let {
+                it.got.complete(System.currentTimeMillis())
+                if (json.optString("t") == "ma") it.shown.complete(json)
+            }
+            "mt" -> touch {
+                val x = json.optInt("x")
+                val y = json.optInt("y")
+                val held = json.optInt("d")
+                if (held > 450) swipe(x, y, x, y, held.coerceAtMost(1_500)) else tap(x, y)
+            }
             "ms" -> if (_state.value.pan) touch { swipe(json.optInt("x"), json.optInt("y"), json.optInt("x1"), json.optInt("y1"), json.optInt("d", 200).coerceIn(80, 1_000)) }
         }
     }
@@ -437,7 +486,7 @@ class WatchScreen(
         scope.launch(Dispatchers.IO) { runCatching { s.what() }.onFailure { LogBook.w("Touch failed", it) } }
     }
 
-    fun report(): List<String> = _state.value.let { listOf("Hidden screen: ${it.stage}, watching ${it.watching}, ${it.pictures} pictures, ${it.lost} lost, last ${it.bytes} bytes in ${it.tookMs} ms${it.error?.let { e -> ", $e" } ?: ""}") }
+    fun report(): List<String> = _state.value.let { listOf("Hidden screen: ${it.stage}, watching ${it.watching}, ${it.pictures} pictures, ${it.lost} lost, last ${it.bytes} bytes, ${it.transferMs} ms to arrive, ${it.showMs} ms to show, ${it.perSecond} a second${it.error?.let { e -> ", $e" } ?: ""}") }
 
     companion object {
         const val SHIZUKU = "moe.shizuku.privileged.api"
@@ -462,7 +511,10 @@ class WatchScreen(
         private const val RETRY_MS = 30_000L
         private const val NO_WATCH_MS = 60_000L
         private const val GONE_MS = 20_000L
-        private const val LOST_MS = 9_000L
+        private const val LOST_MS = 5_000L
+        private const val POLL_MS = 40L
+        private const val STILL_MS = 350L
+        private const val RATE_OVER_MS = 5_000L
         private const val PREVIEW_MS = 1_500L
         private const val PREVIEW_BYTES = 40_000
     }

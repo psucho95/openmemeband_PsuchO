@@ -6,25 +6,36 @@ import kotlin.test.assertTrue
 
 class PictureStreamTest {
     @Test
-    fun `settles at the size a link carries in about the wanted time`() {
+    fun `settles at the size a link carries in the wanted time`() {
         val s = PictureStream()
-        // 12 kB a second and 200 ms of overhead.
-        repeat(40) { s.onShown(s.maxBytes, 200 + s.maxBytes / 12L) }
-        assertTrue(s.maxBytes in 11_000..16_000, "${s.maxBytes}")
-        repeat(40) { s.onShown(s.maxBytes, 200 + s.maxBytes / 2L) }
-        assertEquals(3_000, s.maxBytes)
+        // 30 kB a second.
+        repeat(60) { s.onShown(s.maxBytes, s.maxBytes / 30L, 100) }
+        assertTrue(s.maxBytes in 8_000..10_000, "${s.maxBytes}")
+        assertTrue(s.sharpBytes in 24_000..26_000, "${s.sharpBytes}")
+        repeat(60) { s.onShown(s.maxBytes, s.maxBytes / 5L, 100) }
+        assertEquals(2_500, s.maxBytes)
+        assertTrue(s.small)
+        assertEquals(8_000, s.sharpBytes)
+    }
+
+    @Test
+    fun `tries larger pieces once, and goes back when they don't arrive`() {
+        val s = PictureStream()
+        assertEquals(1200, s.pieceChars)
+        repeat(12) { s.onShown(4_000, 200, 200) }
+        assertEquals(3000, s.pieceChars)
+        s.onLost()
+        assertEquals(1200, s.pieceChars)
+        repeat(30) { s.onShown(4_000, 200, 200) }
+        assertEquals(1200, s.pieceChars)
     }
 
     @Test
     fun `pieces get smaller while nothing arrives, and stay once something does`() {
         val s = PictureStream()
-        assertEquals(1200, s.pieceChars)
         repeat(5) { s.onRefused() }
         assertEquals(1200, s.pieceChars)
-        s.onShown(3_000, 900)
-        repeat(3) { s.onLost() }
-        assertEquals(1200, s.pieceChars)
-        repeat(6) { s.onLost() }
+        repeat(2) { s.onLost() }
         assertEquals(480, s.pieceChars)
         repeat(20) { s.onLost() }
         assertEquals(480, s.pieceChars)

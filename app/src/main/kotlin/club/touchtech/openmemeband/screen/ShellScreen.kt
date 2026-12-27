@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.hardware.input.InputManager
 import android.media.Image
 import android.media.ImageReader
 import android.os.Build
@@ -15,6 +16,9 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.InputEvent
+import android.view.MotionEvent
 import android.view.Surface
 import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
@@ -49,6 +53,7 @@ class ShellScreen() : IShellScreen.Stub() {
     private var fresh = false
     private var lastSeen: IntArray? = null
     private var quality = 50
+    private var smallQuality = 50
     private var wide = 0
 
     /** Height of the pictures; the screen itself is taller. */
@@ -132,7 +137,7 @@ class ShellScreen() : IShellScreen.Stub() {
         }
     }
 
-    override fun frame(maxBytes: Int, always: Boolean): ByteArray {
+    override fun frame(maxBytes: Int, always: Boolean, small: Boolean): ByteArray {
         val id = synchronized(lock) { display?.display?.displayId } ?: return ByteArray(0)
         if (SystemClock.elapsedRealtime() - activeAt > AWAKE_EVERY_MS) keepAwake(id)
         val shot = synchronized(lock) {
@@ -142,10 +147,13 @@ class ShellScreen() : IShellScreen.Stub() {
             copy(from)
         }
         val seen = fingerprint(shot)
-        val same = lastSeen?.let { old -> old.indices.sumOf { abs(old[it] - seen[it]) }.toDouble() / old.size < SAME } == true
+        // One place that clearly changed counts too: a button, a line of a list.
+        val same = lastSeen?.let { old ->
+            old.indices.sumOf { abs(old[it] - seen[it]) }.toDouble() / old.size < SAME && old.indices.none { abs(old[it] - seen[it]) > SPOT }
+        } == true
         if (same && !always) return ByteArray(0).also { shot.recycle() }
         lastSeen = seen
-        return encode(shot, maxBytes).also { shot.recycle() }
+        return encode(shot, maxBytes, small).also { shot.recycle() }
     }
 
     override fun look(app: String): String {
@@ -155,9 +163,39 @@ class ShellScreen() : IShellScreen.Stub() {
         return place.name + if (service) "+" else ""
     }
 
-    override fun tap(x: Int, y: Int) = input("tap", "$x", "$y")
+    override fun tap(x: Int, y: Int) {
+        if (!finger(x, y, x, y, 40)) input("tap", "$x", "$y")
+    }
 
-    override fun swipe(x0: Int, y0: Int, x1: Int, y1: Int, ms: Int) = input("swipe", "$x0", "$y0", "$x1", "$y1", "$ms")
+    override fun swipe(x0: Int, y0: Int, x1: Int, y1: Int, ms: Int) {
+        if (!finger(x0, y0, x1, y1, ms)) input("swipe", "$x0", "$y0", "$x1", "$y1", "$ms")
+    }
+
+    private val inputManager by lazy { ShellContext(given ?: systemContext()).getSystemService(Context.INPUT_SERVICE) as InputManager }
+    private val inject by lazy { InputManager::class.java.getMethod("injectInputEvent", InputEvent::class.java, Int::class.java) }
+    private val setDisplay by lazy { InputEvent::class.java.getMethod("setDisplayId", Int::class.java) }
+
+    /** Touches the hidden screen directly: the "input" command starts a process each time, which takes far longer than the touch. */
+    @Synchronized
+    private fun finger(x0: Int, y0: Int, x1: Int, y1: Int, ms: Int): Boolean = runCatching {
+        val id = synchronized(lock) { display?.display?.displayId } ?: return true
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float, y: Float): Boolean {
+            val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, if (action == MotionEvent.ACTION_UP) 0f else 1f, 1f, 0, 1f, 1f, 0, 0)
+            e.source = InputDevice.SOURCE_TOUCHSCREEN
+            setDisplay.invoke(e, id)
+            return (inject.invoke(inputManager, e, 0) as Boolean).also { e.recycle() }
+        }
+        if (!send(MotionEvent.ACTION_DOWN, x0.toFloat(), y0.toFloat())) return false
+        while (true) {
+            val part = ((SystemClock.uptimeMillis() - down).toFloat() / ms.coerceAtLeast(1)).coerceAtMost(1f)
+            if (x0 != x1 || y0 != y1) send(MotionEvent.ACTION_MOVE, x0 + (x1 - x0) * part, y0 + (y1 - y0) * part)
+            if (part >= 1f) break
+            SystemClock.sleep(8)
+        }
+        send(MotionEvent.ACTION_UP, x1.toFloat(), y1.toFloat())
+        true
+    }.getOrDefault(false)
 
     private fun input(vararg what: String) {
         val id = synchronized(lock) { display?.display?.displayId } ?: return
@@ -185,14 +223,14 @@ class ShellScreen() : IShellScreen.Stub() {
     }
 
     /** The best quality that fits: starts from the last one that did, and shrinks the picture when even the worst is too big. */
-    private fun encode(shot: Bitmap, maxBytes: Int): ByteArray {
-        var picture = shot
-        var q = (quality + 8).coerceAtMost(BEST)
+    private fun encode(shot: Bitmap, maxBytes: Int, small: Boolean): ByteArray {
+        var picture = if (small) Bitmap.createScaledBitmap(shot, shot.width * 2 / 3, shot.height * 2 / 3, true) else shot
+        var q = ((if (small) smallQuality else quality) + 8).coerceAtMost(BEST)
         while (true) {
             val out = ByteArrayOutputStream()
             picture.compress(Bitmap.CompressFormat.JPEG, q, out)
             if (out.size() <= maxBytes || (q <= WORST && picture.width < shot.width / 2)) {
-                quality = q
+                if (small) smallQuality = q else quality = q
                 if (picture !== shot) picture.recycle()
                 return out.toByteArray()
             }
@@ -268,7 +306,8 @@ class ShellScreen() : IShellScreen.Stub() {
         const val AWAKE_EVERY_MS = 5_000L
         const val LOOK_W = 36
         const val LOOK_H = 43
-        const val SAME = 0.6
+        const val SAME = 0.4
+        const val SPOT = 14
         const val BEST = 75
         const val WORST = 22
 

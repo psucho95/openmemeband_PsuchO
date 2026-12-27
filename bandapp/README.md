@@ -111,6 +111,7 @@ Yandex Maps from the phone's hidden screen, on its own: Navigate knows nothing a
 | phone → band | `map` | `on` 1 while the phone keeps the map open on a hidden screen the size of the watch's: the map page opens; 0 closes the app. `p` 1: drags count too |
 | band → phone | `mv` | The map page is open (`on` 1, every 3 s) or closed (0). `f` 1: it has no picture yet |
 | phone → band | `mf` | Piece `i` of `c` of picture `n`: `b`, base64 of a JPEG; every piece is a multiple of 4 characters. One picture at a time |
+| band → phone | `mg` (build 2) | All of picture `n` has arrived: the next one may come while this one is drawn |
 | band → phone | `ma` | Picture `n` is on the screen (`ok` 1) or can't be shown (0); `w` ms to write and show it |
 | band → phone | `mt`, `ms` | A tap at `x`, `y`; a swipe from there to `x1`, `y1` in `d` ms |
 | band → phone | `bye` | Closed with the button: no map for the rest of this trip |
