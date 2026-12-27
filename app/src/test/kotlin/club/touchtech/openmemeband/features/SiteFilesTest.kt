@@ -3,12 +3,12 @@ package club.touchtech.openmemeband.features
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SiteFilesTest {
     private fun face(id: String) = ByteArray(0x100).also {
@@ -28,28 +28,22 @@ class SiteFilesTest {
         }
     }.toByteArray()
 
-    private fun problem(data: ByteArray): SiteFiles.Problem = try {
-        SiteFiles.unwrap(data)
-        fail("nothing was thrown")
-        error("unreachable")
-    } catch (e: SiteFiles.SiteFileException) {
-        e.problem
-    }
+    private fun problem(data: ByteArray): SiteFiles.Problem = assertFailsWith<SiteFiles.SiteFileException> { SiteFiles.unwrap(data) }.problem
 
     @Test
     fun `only the site's own https addresses count as the site`() {
-        listOf("https://face.miwatch.de/", "https://miwatch.de/x", "https://FACE.miwatch.de:443/a?b=c").forEach { assertTrue(it, SiteFiles.isSite(it)) }
+        listOf("https://face.miwatch.de/", "https://miwatch.de/x", "https://FACE.miwatch.de:443/a?b=c").forEach { assertTrue(SiteFiles.isSite(it), it) }
         listOf(
             null, "", "http://face.miwatch.de/", "https://miwatch.de.evil.com/", "https://evilmiwatch.de/", "https://face.miwatch.de:8443/",
             "https://face.miwatch.de@evil.com/", "file:///sdcard/a", "javascript:alert(1)",
-        ).forEach { assertFalse(it.toString(), SiteFiles.isSite(it)) }
+        ).forEach { assertFalse(SiteFiles.isSite(it), it.toString()) }
     }
 
     @Test
     fun `a face comes back as it is, also out of a zip`() {
         val face = face("123456789")
-        assertArrayEquals(face, SiteFiles.unwrap(face))
-        assertArrayEquals(face, SiteFiles.unwrap(zip("preview.png" to ByteArray(50), "a/face.bin" to face)))
+        assertContentEquals(face, SiteFiles.unwrap(face))
+        assertContentEquals(face, SiteFiles.unwrap(zip("preview.png" to ByteArray(50), "a/face.bin" to face)))
     }
 
     @Test
