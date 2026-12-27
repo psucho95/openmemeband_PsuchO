@@ -1,8 +1,16 @@
 package club.touchtech.openmemeband.features
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import club.touchtech.openmemeband.data.BandConnection
 import club.touchtech.openmemeband.diagnostics.LogBook
+import club.touchtech.openmemeband.protocol.features.Alerts
 import club.touchtech.openmemeband.protocol.features.CurrentWeather
 import club.touchtech.openmemeband.protocol.features.DailyWeather
 import club.touchtech.openmemeband.protocol.features.HourlyWeather
@@ -17,10 +25,13 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,26 +75,91 @@ class WeatherFeed(
     private var moves = 0
 
     private val location: WeatherLocation?
-        get() = settings().weatherPlace?.let { WeatherLocation(codeFor(it), it.name.take(40)) }
+        get() = settings().weatherPlace?.let { WeatherLocation(codeFor(it), nameFor(it)) }
 
     /** Last time a band request made us push, per code; a safety net against request/push loops. */
     private val lastAnswered = HashMap<String, Long>()
 
+    @Volatile private var lastPushed: Pair<WeatherSnapshot, Long>? = null
+    @Volatile private var listAnswered = false
+    @Volatile private var tidiedAt = 0L
+    private var retry: Job? = null
+    private val alarms = context.getSystemService(AlarmManager::class.java)
+    private val alarmIntent by lazy {
+        PendingIntent.getBroadcast(context, 0, Intent(ACTION_REFRESH).setPackage(context.packageName), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    init {
+        // A coroutine's delay stands still while the phone sleeps, so half an hour could last all night. An alarm doesn't.
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                scheduleRefresh()
+                refreshIfOld()
+            }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(ACTION_REFRESH), ContextCompat.RECEIVER_NOT_EXPORTED)
+        scheduleRefresh()
+    }
+
+    private fun scheduleRefresh() {
+        runCatching { alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + MAX_AGE_S * 1000, alarmIntent) }
+            .onFailure { LogBook.w("Weather alarm failed", it) }
+    }
+
+    /** Sends new weather if what the band has is old. Cheap to call: whenever the app gets to run. */
+    fun refreshIfOld() {
+        if (!connection.isReady || !settings().weatherOn || settings().weatherPlace == null || retry?.isActive == true) return
+        // Right after login the places are set up first, and the weather follows by itself.
+        if (System.currentTimeMillis() - tidiedAt < SETUP_MS) return
+        val last = lastPushed
+        if (last != null && last.first.place == settings().weatherPlace && last.first.fetchedAt.isAfter(Instant.now().minusSeconds(MAX_AGE_S))) return
+        LogBook.i("Weather on the band is old: refreshing")
+        retry = scope.launch {
+            for (wait in RETRY_MS) {
+                delay(wait)
+                if (!connection.isReady) return@launch
+                pushFresh()
+                if (_lastError.value == null) return@launch
+            }
+        }
+    }
+
     /** After login: units, then tidy the band's location list (answered in [onBand]). */
     fun onReady() {
+        listAnswered = false
+        // What was sent before this login may not have arrived.
+        lastPushed = null
+        tidiedAt = System.currentTimeMillis()
         if (!settings().weatherOn || settings().weatherPlace == null) return
         connection.send(Weather.setPrefs(settings().fahrenheit), "weather units")
         connection.send(Weather.locationsRequest(), "weather locations request")
+        scope.launch {
+            delay(LIST_WAIT_MS)
+            val ours = location
+            if (listAnswered || ours == null || !connection.isReady) return@launch
+            LogBook.w("The band didn't answer with its weather locations: sending the weather anyway")
+            connection.send(Weather.addLocation(ours), "weather location add")
+            connection.send(Weather.setLocations(listOf(ours)), "weather location order")
+            pushFresh()
+        }
     }
 
     fun onBand(event: Incoming) {
         when (event) {
-            is Incoming.WeatherLocations -> tidyLocations(event)
+            is Incoming.WeatherLocations -> {
+                listAnswered = true
+                tidyLocations(event)
+            }
             is Incoming.WeatherRequest -> {
                 requests++
                 val code = event.location.code
-                if (code != location?.code) return LogBook.i("Band asked weather for a location that isn't ours")
                 val now = System.currentTimeMillis()
+                if (code != location?.code) {
+                    LogBook.i("Band asked weather for a location that isn't ours")
+                    // Left by another app, or by an older version: it stays out of date on the band until it's replaced.
+                    if (now - tidiedAt > MIN_ANSWER_GAP_MS) onReady()
+                    return
+                }
                 if (now - (lastAnswered[code] ?: 0L) < MIN_ANSWER_GAP_MS) return
                 lastAnswered[code] = now
                 scope.launch { pushFresh() }
@@ -104,6 +180,8 @@ class WeatherFeed(
             if (event.locations.none { it.code == ours.code }) connection.send(Weather.addLocation(ours), "weather location add")
             connection.send(Weather.setLocations(listOf(ours)), "weather location order")
         }
+        // Anything sent before the place was on the band is lost there.
+        lastPushed = null
         scope.launch { pushFresh() }
     }
 
@@ -122,7 +200,8 @@ class WeatherFeed(
             if (!force && have != null && have.place == place && have.fetchedAt.isAfter(Instant.now().minusSeconds(MAX_AGE_S))) {
                 have
             } else {
-                fetch(place)
+                // Without the internet, what we had for this place is still better than nothing.
+                fetch(place) ?: have?.takeIf { it.place == place }
             }
         } ?: return
         push(snap, force)
@@ -148,8 +227,6 @@ class WeatherFeed(
         return place
     }
 
-    @Volatile private var lastPushed: Pair<WeatherSnapshot, Long>? = null
-
     private fun push(snap: WeatherSnapshot, force: Boolean) {
         val ours = location ?: return
         if (!connection.isReady) return
@@ -158,7 +235,11 @@ class WeatherFeed(
         val last = lastPushed
         if (!force && last != null && last.first === snap && now - last.second < REPEAT_GAP_MS) return
         lastPushed = snap to now
-        val meta = WeatherMeta(OffsetDateTime.ofInstant(snap.fetchedAt, snap.offset), ours, isCurrentLocation = settings().weatherFollow)
+        val meta = WeatherMeta(
+            // On the phone's clock, which is the watch's too: a watch that ignores the offset would take another zone's time for old data.
+            OffsetDateTime.ofInstant(snap.fetchedAt, ZoneId.systemDefault()),
+            ours, isCurrentLocation = settings().weatherFollow,
+        )
         val ok = connection.send(Weather.current(meta, snap.current), "weather now") &&
             connection.send(Weather.daily(meta, snap.daily), "weather daily (${snap.daily.size})") &&
             connection.send(Weather.hourly(meta, snap.hourly), "weather hourly (${snap.hourly.size})")
@@ -237,7 +318,7 @@ class WeatherFeed(
 
     fun report(): List<String> = listOf(
         "Weather on: ${settings().weatherOn}, place set: ${settings().weatherPlace != null}, follow: ${settings().weatherFollow} (moves $moves), °F: ${settings().fahrenheit}; " +
-            "band requests: $requests, pushes: $pushes, last fetch: ${_snapshot.value?.fetchedAt ?: "-"}, last error: ${_lastError.value ?: "-"}",
+            "band requests: $requests, pushes: $pushes, last fetch: ${_snapshot.value?.fetchedAt ?: "-"}, last error: ${_lastError.value ?: "-"}, locations answered: $listAnswered, last sent: ${lastPushed?.second?.let(Instant::ofEpochMilli) ?: "-"}",
     )
 
     companion object {
@@ -251,8 +332,18 @@ class WeatherFeed(
          * instead of keeping it under the same key.
          */
         fun codeFor(place: WeatherPlace): String =
-            "omb:" + Integer.toHexString("%.3f,%.3f".format(java.util.Locale.ROOT, place.latitude, place.longitude).hashCode())
+            "omb2:" + Integer.toHexString("%.3f,%.3f".format(java.util.Locale.ROOT, place.latitude, place.longitude).hashCode())
         private const val MAX_AGE_S = 30 * 60L
+        private const val SETUP_MS = 10_000L
+        private const val LIST_WAIT_MS = 6_000L
+        private val RETRY_MS = longArrayOf(0, 60_000, 180_000, 600_000)
+        private const val ACTION_REFRESH = "club.touchtech.openmemeband.WEATHER_REFRESH"
+
+        /** Just the city: with region and country, a name in Cyrillic takes twice the bytes and may not fit on the band. */
+        private fun nameFor(place: WeatherPlace): String =
+            Alerts.clip(place.name.substringBefore(',').trim().ifEmpty { place.name }, MAX_NAME_BYTES)
+
+        private const val MAX_NAME_BYTES = 40
 
         /** City search for the settings screen. Returns at most 8 places. */
         suspend fun search(query: String): List<WeatherPlace> = withContext(Dispatchers.IO) {

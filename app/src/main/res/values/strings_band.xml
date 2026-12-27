@@ -298,4 +298,5 @@
     <string name="band_notif_in_reach">%1$s is in reach</string>
     <string name="band_notif_hide">Hide this</string>
     <string name="band_find_phone_silent">Ringing even though the phone is on silent</string>
+    <string name="band_tile_faces">Faces &amp; apps</string>
 </resources>

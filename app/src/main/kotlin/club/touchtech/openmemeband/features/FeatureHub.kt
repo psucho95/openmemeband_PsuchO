@@ -216,8 +216,8 @@ class FeatureHub(private val context: Context, private val manager: BandManager)
         scope.launch {
             // Refresh while connected; the band also asks on its own (10/3).
             while (true) {
-                delay(WEATHER_REFRESH_MS)
-                if (connection.isReady) weather.pushFresh()
+                delay(WEATHER_CHECK_MS)
+                weather.refreshIfOld()
             }
         }
         scope.launch {
@@ -266,6 +266,8 @@ class FeatureHub(private val context: Context, private val manager: BandManager)
         // Queued before its connection ended: what it says is about a link that's gone (maybe to another band).
         if (connection.owner != from) return LogBook.i("Dropped a ${event.javaClass.simpleName} from a connection that has ended")
         rememberListAnswer(event, from)
+        // The band just spoke, so the phone is awake: a good moment to see whether its weather is old.
+        if (event !is Incoming.WeatherRequest && event !is Incoming.WeatherLocations) weather.refreshIfOld()
         when (event) {
             is Incoming.DismissedOnBand, is Incoming.OpenOnPhone -> notifications.onBand(event)
             is Incoming.UploadAnswer -> if (files.awaitingUploadAnswer) files.onBand(event, from) else icons.onBand(event)
@@ -358,6 +360,6 @@ class FeatureHub(private val context: Context, private val manager: BandManager)
 
         private const val MALE = 1
         private const val POST_LOGIN_DELAY_MS = 1_500L
-        private const val WEATHER_REFRESH_MS = 30 * 60_000L
+        private const val WEATHER_CHECK_MS = 5 * 60_000L
     }
 }

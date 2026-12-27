@@ -545,7 +545,7 @@ private fun FacesTile(
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
         ) {
             Icon(painterResource(R.drawable.ic_nav_band), null, Modifier.size(18.dp), tint = c.onRoseContainer)
-            Text(stringResource(R.string.band_row_faces), style = Omb.text.chip, color = c.onRoseContainer, maxLines = 1)
+            Text(stringResource(R.string.band_tile_faces), style = Omb.text.chip, color = c.onRoseContainer, maxLines = 1)
         }
         Row(
             Modifier.fillMaxWidth(),
