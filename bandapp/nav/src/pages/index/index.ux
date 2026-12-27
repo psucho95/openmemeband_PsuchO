@@ -50,7 +50,7 @@
 // Главный экран: ждёт маршрут, хранит настройки, а в пути принимает свайп «назад» с экрана маршрута.
 // Сообщения те же, что у Navigate 0.9.0 (bandapp/README.md), и ещё alive, nk и ng.
 import router from '@system.router'
-import { G, loadSettings, saveSettings, keepOn, buzz, clockText, openLink, alive, isClose } from '../../common/shared.js'
+import { G, loadSettings, saveSettings, keepOn, buzz, clockText, openLink, alive, isClose, phrase } from '../../common/shared.js'
 
 const RETURN_MS = 10000
 const S = { link: null, timer: null, backAt: 0, step: '', close: false }
@@ -129,7 +129,9 @@ export default {
     if (first) { S.step = (m.k || '') + '|' + (m.i || ''); S.close = isClose(m.d) }
     this.state = 'trip'
     this.put('title', 'Маршрут идёт')
-    this.put('detail', (m.d ? m.d + ' · ' : '') + (m.i || ''))
+    const p = phrase(m.d, m.i)
+    const i = m.i || ''
+    this.put('detail', [p.pre, p.num, p.unit, i.charAt(0).toLowerCase() + i.slice(1)].filter((x) => x).join(' '))
   },
 
   showIdle() {

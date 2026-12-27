@@ -2,16 +2,22 @@
   <div class="page" @click="onTap">
     <text class="clock">{{ clock }}</text>
 
-    <div class="arrow" show="{{ state === 'step' }}">
+    <div class="arrow" show="{{ state === 'step' }}" style="opacity: {{ stale ? 0.35 : 1 }};">
       <div for="{{ r in rects }}" class="px" style="left: {{ r.x }}px; top: {{ r.y }}px; width: {{ r.w }}px; height: {{ r.h }}px; background-color: {{ color }};"></div>
+      <image class="pic" show="{{ pic !== '' }}" src="{{ pic }}" @complete="onPicture" @error="onNoPicture"></image>
     </div>
 
     <div class="next" show="{{ state === 'step' && hasNext }}">
       <div for="{{ r in nextRects }}" class="px" style="left: {{ r.x + 10 }}px; top: {{ r.y + 10 }}px; width: {{ r.w }}px; height: {{ r.h }}px; background-color: #ffcf56;"></div>
+      <image class="nextPic" show="{{ nextPic !== '' }}" src="{{ nextPic }}"></image>
     </div>
     <text class="nextText" show="{{ state === 'step' && hasNext }}">затем</text>
 
-    <text class="dist" show="{{ state === 'step' }}" style="color: {{ color }};">{{ dist }}</text>
+    <div class="distRow" show="{{ state === 'step' }}">
+      <text class="small" show="{{ pre !== '' }}">{{ pre }}</text>
+      <text class="{{ num.length > 4 ? 'numLong' : 'num' }}" style="color: {{ color }};">{{ num }}</text>
+      <text class="small" show="{{ unit !== '' }}">{{ unit }}</text>
+    </div>
     <text class="{{ long ? 'instrLong' : 'instr' }}" show="{{ state === 'step' }}">{{ instr }}</text>
     <text class="title" show="{{ state !== 'step' }}">{{ title }}</text>
 
@@ -29,7 +35,12 @@
 .px { position: absolute; }
 .next { position: absolute; left: 324px; top: 92px; width: 84px; height: 84px; border-radius: 22px; background-color: #1c232a; }
 .nextText { position: absolute; left: 312px; top: 180px; width: 108px; height: 30px; font-size: 22px; color: #ffcf56; text-align: center; }
-.dist { position: absolute; left: 16px; top: 262px; width: 400px; height: 84px; font-size: 68px; font-weight: bold; text-align: center; lines: 1; }
+.pic { position: absolute; left: 0px; top: 0px; width: 192px; height: 192px; }
+.nextPic { position: absolute; left: 10px; top: 10px; width: 64px; height: 64px; }
+.distRow { position: absolute; left: 6px; top: 258px; width: 420px; height: 84px; flex-direction: row; justify-content: center; align-items: flex-end; }
+.small { font-size: 30px; color: #c3ced6; margin: 0px 9px 13px 9px; lines: 1; }
+.num { font-size: 70px; font-weight: bold; lines: 1; }
+.numLong { font-size: 56px; font-weight: bold; margin-bottom: 4px; lines: 1; }
 .instr { position: absolute; left: 26px; top: 348px; width: 380px; height: 84px; font-size: 32px; color: #ffffff; text-align: center; lines: 2; text-overflow: ellipsis; }
 .instrLong { position: absolute; left: 26px; top: 342px; width: 380px; height: 98px; font-size: 26px; color: #ffffff; text-align: center; lines: 3; text-overflow: ellipsis; }
 .track { position: absolute; left: 66px; top: 446px; width: 300px; height: 8px; border-radius: 4px; background-color: #26303a; }
@@ -43,25 +54,26 @@
 // Экран маршрута. Открывается поверх главного, свайп «назад» возвращает туда.
 import router from '@system.router'
 import app from '@system.app'
-import { G, keepOn, quiet, buzz, clockText, openLink, alive, isClose } from '../../common/shared.js'
+import { G, keepOn, quiet, buzz, clockText, openLink, alive, isClose, phrase, savePicture, askPicture } from '../../common/shared.js'
 
-// Стрелка: 32 строки по 8 шестнадцатеричных цифр; клетка 6 px, у следующего манёвра 2 px
+// Стрелка показывается в три приёма, что есть, то и видно: гладкая картинка из памяти часов, под ней
+// тонкий контур из блоков (r), а от старой версии телефона грубая сетка 32 x 32 (g)
 const SIZE = 32
 const S = { link: null, timer: null, exitTimer: null, demo: null, key: '', next: '', tapAt: 0, hidden: false }
 
 // Демо-маршрут без телефона: стрелка, вибрация, метров до манёвра, текст
 const DEMO = [
-  ['00000000000000000000000000000000000000000000080000000c0000000e0000000f8000000fc000ffffe001fffff801fffffc01fffff801ffffe001e00fc001e00f8001e00e0001e00c0001e0080001e0000001e0000001e0000001e0000001e0000001e0000001e0000001e0000001e0000001e0000001c0000000000000', 'r', 150, 'Поверните направо'],
-  ['000000000000000000000000000000000000000000100000003000000070000001f0000003f0000007ffff001fffff803fffff801fffff8007ffff8003f0078001f00780007007800030078000100780000007800000078000000780000007800000078000000780000007800000078000000780000007800000038000000000', 'l', 150, 'Поверните налево на Садовую улицу'],
-  ['0000000000000000000ff000001ff800007ffe00007ffe0000fc3f0001f81f8001f00f8001e0078001e0078001e0078001e0078001e0078001e0078001e0078001e0078001e0078003e007803fff07801ffe07801ffc07800ffc078007f8078003f0078003e0078001e0078000c0078000000780000007800000038000000000', 'u', 90, 'Развернитесь'],
-  ['000000000180000003c0000003c0000003f0000003fe000003ffc00003fff00003fffe0003ffffc003ffffe003ffff8003fffc0003ffe00003ff800003fc000003f0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000001800000', 's', 60, 'Почти на месте']
+  ['right', 'r', 150, 'Поверните направо'],
+  ['left', 'l', 150, 'Поверните налево на Садовую улицу'],
+  ['uturn', 'u', 90, 'Развернитесь'],
+  ['finish', 's', 60, 'Почти на месте']
 ]
 const DEMO_NEXT_AT = 60 // за столько метров виден следующий манёвр
 
 export default {
   private: {
     state: 'load', title: '', clock: '', rects: [], nextRects: [], hasNext: false,
-    color: '#ffffff', dist: '', instr: '', long: false, eta: '', fill: -1, stale: false
+    color: '#ffffff', pic: '', nextPic: '', pre: '', num: '', unit: '', instr: '', long: false, eta: '', fill: -1, stale: false
   },
 
   onInit() {
@@ -69,6 +81,8 @@ export default {
     S.next = ''
     S.hidden = false
     S.exitTimer = null
+    S.rects = ''
+    S.nextRects = ''
     this.tick()
     S.timer = setInterval(() => this.tick(), 3000)
     if (G.demo) this.startDemo()
@@ -100,22 +114,22 @@ export default {
   tick() {
     this.put('clock', clockText())
     alive(S.link)
-    if (this.state === 'step' && !this.stale) keepOn(true)
+    if (this.state === 'step' && !this.stale) { keepOn(true); this.draw() }
   },
 
   online(on) {
     if (on || G.demo || this.state !== 'step') return
     this.stale = true
-    this.color = '#5c6670'
     this.hasNext = false
     keepOn(false)
   },
 
   onMsg(m) {
     if (m.t === 'nav') {
-      if (S.demo) { clearInterval(S.demo); clearTimeout(S.demo); S.demo = null; G.demo = false }
+      if (S.demo) { clearInterval(S.demo); clearTimeout(S.demo); S.demo = null; G.demo = false; S.key = ''; S.next = ''; S.rects = null; S.nextRects = null }
       this.onNav(m)
-    } else if (G.demo) return
+    } else if (m.t === 'pic') savePicture(m, () => this.draw())
+    else if (G.demo) return
     else if (m.t === 'idle') { if (this.state !== 'end') this.leave() }
     else if (m.t === 'end') this.showEnd(m.v, true)
   },
@@ -125,7 +139,10 @@ export default {
   onNav(m) {
     if (S.exitTimer) { clearTimeout(S.exitTimer); S.exitTimer = null }
     const i = m.i || ''
-    this.put('dist', m.d || '')
+    const p = phrase(m.d, i)
+    this.put('pre', p.pre)
+    this.put('num', p.num)
+    this.put('unit', p.unit)
     this.put('instr', i)
     this.put('long', i.length > 40)
     this.put('eta', (m.e || []).map((x) => String(x).replace(/\s*ETA$/, '')).join(' · '))
@@ -135,21 +152,53 @@ export default {
     this.put('state', 'step')
     keepOn(true)
     if (m.v) buzz(m.v)
-    let need = false
-    let got = false
-    if (m.k && m.k !== S.key) {
-      const g = m.g || G.pics[m.k]
-      if (g) { S.key = m.k; this.rects = this.parse(g, 6); got = true } else need = true
-    }
-    if (m.nk && m.nk !== S.next) {
-      const g = m.ng || G.pics[m.nk]
-      if (g) { S.next = m.nk; this.nextRects = this.parse(g, 2); got = true } else need = true
-    }
-    this.put('hasNext', !!m.nk && m.nk === S.next)
-    if (S.link && !G.demo) {
-      if (need) S.link.send({ t: 'need' }); else if (got) S.link.send({ t: 'ok' })
-    }
+    const news = (m.k || '') !== S.key || (m.nk || '') !== S.next
+    S.key = m.k || ''
+    S.next = m.nk || ''
+    this.draw()
+    if (!news || G.demo || !S.link) return
+    const need = (S.key && !this.has(S.key, false)) || (S.next && !this.has(S.next, true))
+    S.link.send({ t: need ? 'need' : 'ok' })
   },
+
+  has(k, small) { return !!(G.demo || G.pics[(small ? 'n' : '') + k] || G.files[k + (small ? '_n' : '_w')]) },
+
+  // Что рисовать для текущего манёвра и цвета. Зовётся и после того, как приехала картинка
+  draw() {
+    const near = this.color !== '#ffffff'
+    const style = near ? 'g' : 'w'
+    const pic = this.file(S.key, style)
+    const nextPic = this.file(S.next, 'n')
+    this.put('pic', pic)
+    this.put('nextPic', nextPic)
+    this.outline('rects', pic && (G.demo || G.imageOk) ? '' : S.key, false)
+    this.outline('nextRects', nextPic && (G.demo || G.imageOk) ? '' : S.next, true)
+    this.put('hasNext', !!S.next && this.has(S.next, true))
+    if (G.demo) return
+    // Зелёная понадобится у самого поворота, поэтому просим её заранее
+    askPicture(S.link, S.key, 'w')
+    askPicture(S.link, S.key, 'g')
+    if (S.next) askPicture(S.link, S.next, 'n')
+  },
+
+  file(k, style) {
+    if (!k) return ''
+    if (G.demo) return '/common/demo/' + k + '_' + style + '.png'
+    if (G.imageBad) return ''
+    return G.files[k + '_' + style] || ''
+  },
+
+  outline(name, k, small) {
+    if (S[name] === k) return
+    const p = k ? G.pics[(small ? 'n' : '') + k] : null
+    // Контура пока нет: оставить пусто и попробовать ещё раз, когда приедет
+    S[name] = k && !p ? null : k
+    if (!p && !this[name].length) return
+    this[name] = !p ? [] : p.r ? this.boxes(p.r) : this.parse(p.g, small ? 2 : 6)
+  },
+
+  onPicture() { if (!G.imageOk) { G.imageOk = true; this.draw() } },
+  onNoPicture() { if (!G.demo) { G.imageBad = true; this.draw() } },
 
   // После настоящего маршрута приложение закрывается само, после демо остаётся
   showEnd(v, quit) {
@@ -179,7 +228,7 @@ export default {
       const after = m <= DEMO_NEXT_AT ? DEMO[leg + 1] : null
       this.onNav({
         d: m + ' м', i: d[3], e: ['Демо', 'ещё ' + left + ' м'], p: Math.round(100 - 100 * left / total),
-        k: 'demo' + leg, g: d[0], nk: after ? 'demo' + (leg + 1) : '', ng: after ? after[0] : '',
+        k: d[0], nk: after ? after[0] : '',
         v: (m === d[2] && leg > 0) || m === 45 ? d[1] : ''
       })
       m -= 15
@@ -195,6 +244,14 @@ export default {
     }
     S.demo = setInterval(step, 1500)
     step()
+  },
+
+  // Контур: x, y, ширина и высота в px, по две цифры base36
+  boxes(r) {
+    const out = []
+    const n = (i) => parseInt(r.substr(i, 2), 36)
+    for (let i = 0; i + 8 <= r.length; i += 8) out.push({ x: n(i), y: n(i + 2), w: n(i + 4), h: n(i + 6) })
+    return out
   },
 
   // Соседние строки с одинаковым отрезком склеиваются: блоков выходит в разы меньше

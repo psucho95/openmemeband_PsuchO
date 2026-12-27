@@ -7,15 +7,20 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.service.notification.StatusBarNotification
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.graphics.scale
 import club.touchtech.openmemeband.data.BandConnection
 import club.touchtech.openmemeband.diagnostics.LogBook
 import club.touchtech.openmemeband.protocol.features.NavCue
 import club.touchtech.openmemeband.protocol.features.NavDemo
 import club.touchtech.openmemeband.protocol.features.NavNotice
+import club.touchtech.openmemeband.protocol.features.NavShape
 import club.touchtech.openmemeband.protocol.features.NavigationVibration
 import club.touchtech.openmemeband.protocol.features.NavigationVibrationTracker
 import club.touchtech.openmemeband.protocol.features.Vibration
@@ -60,7 +65,7 @@ class MapsNavigation(
         val demo: Boolean = false,
     )
 
-    /** One step as the band shows it. [arrow] is the picture in the band's own format. */
+    /** One step as the band shows it. [arrow] is the picture as [NavShape] rectangles. */
     data class Shown(val distance: String, val text: String, val arrival: String, val progress: Int, val arrow: String?, val next: String? = null)
 
     private data class Step(
@@ -77,7 +82,14 @@ class MapsNavigation(
         val next: Icon? = null,
     )
 
-    private data class Icon(val key: String, val grid: String)
+    /**
+     * A turn picture. [grid] is what every Navigate understands and what turn detection reads;
+     * [rects] and [smallRects] are finer outlines ([NavShape]) for the large and the corner arrow.
+     */
+    private data class Icon(val key: String, val grid: String, val rects: String, val smallRects: String)
+
+    /** Pictures by key, with their smooth shape, to answer the band app's `pic`. */
+    private val icons = java.util.concurrent.ConcurrentHashMap<String, Pair<Icon, Bitmap>>()
 
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status.asStateFlow()
@@ -114,6 +126,7 @@ class MapsNavigation(
     private var updates = 0
     private var sends = 0
     private var iconsSent = 0
+    private var pictures = 0
     private var vibrations = 0
     private var opens = 0
     private var liveUpdateLayout = 0
@@ -218,7 +231,7 @@ class MapsNavigation(
                 openLocked(now)
             }
             if (installed) scheduleLocked()
-            shown = Shown(next.distance, next.text, next.eta.joinToString(" · "), next.progress, icon?.grid, next.next?.grid)
+            shown = Shown(next.distance, next.text, next.eta.joinToString(" · "), next.progress, icon?.rects, next.next?.smallRects)
         }
         _status.value = Status(active = true, bandAppInstalled = installed, shown = shown, demo = key == DEMO_KEY)
         return true
@@ -402,6 +415,7 @@ class MapsNavigation(
                 sendClock()
                 sendNow(allowVibration = false)
             }
+            "pic" -> runCatching { sendPicture(json.optString("k"), json.optString("s")) }.onFailure { LogBook.w("Turn picture failed", it) }
             "need" -> {
                 synchronized(lock) {
                     iconSentKey = null
@@ -463,8 +477,7 @@ class MapsNavigation(
             if (!allowVibration || !canControlBandVib) {
                 val missed = missedCue.takeIf { System.currentTimeMillis() - missedCueAt < MISSED_CUE_MS }.orEmpty()
                 if (!withIcon && nextNow == null && missed.isEmpty() && core == lastSentJson) return
-                if (withIcon) msg.put("g", grid)
-                nextNow?.let { msg.put("ng", it.grid) }
+                putPictures(msg, ic.takeIf { withIcon }, nextNow)
                 if (canControlBandVib) msg.put("v", missed)
                 if (link.send(NAV_APP, msg.toString())) {
                     sends++
@@ -496,8 +509,7 @@ class MapsNavigation(
             val needScreenSend = withIcon || nextNow != null || bandVibCode.isNotEmpty() || core != lastSentJson
 
             if (needScreenSend) {
-                if (withIcon) msg.put("g", grid)
-                nextNow?.let { msg.put("ng", it.grid) }
+                putPictures(msg, ic.takeIf { withIcon }, nextNow)
                 msg.put("v", bandVibCode)
                 if (!link.send(NAV_APP, msg.toString())) return
                 nextNow?.let { nextSentKey = it.key }
@@ -528,6 +540,29 @@ class MapsNavigation(
                 vibrationTracker.commitStep(decision, vibrated = false)
             }
         }
+    }
+
+    /** Navigate for the Redmi Watch 6 draws finer outlines than the 32 x 32 grid others know. */
+    private fun putPictures(msg: JSONObject, now: Icon?, next: Icon?) {
+        val fine = (bandApp()?.versionCode ?: 0) >= FINE_APP_MIN_VERSION
+        now?.let { if (fine) msg.put("r", it.rects) else msg.put("g", it.grid) }
+        next?.let { if (fine) msg.put("nr", it.smallRects) else msg.put("ng", it.grid) }
+    }
+
+    /**
+     * The band app asks for a smooth picture it hasn't saved yet: [key] in one of [PICTURE_STYLES].
+     * It writes the PNG to a file and shows that; a data URI froze the Band 10.
+     */
+    private fun sendPicture(key: String, style: String) {
+        val shape = icons[key]?.second ?: return
+        val (color, size) = PICTURE_STYLES[style] ?: return
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN) }
+        Canvas(bmp).drawBitmap(shape, null, RectF(0f, 0f, size.toFloat(), size.toFloat()), paint)
+        val png = java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        bmp.recycle()
+        val body = android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP)
+        if (link.send(NAV_APP, JSONObject().put("t", "pic").put("k", key).put("s", style).put("b", body).toString())) pictures++
     }
 
     /** Plays [cue] on the band right now so the user can feel each turn pattern from settings. */
@@ -581,7 +616,57 @@ class MapsNavigation(
             grid.append(row.toString(16).padStart(GRID / 4, '0'))
         }
         val g = grid.toString()
-        return Icon(key = Integer.toHexString(g.hashCode()), grid = g)
+        val key = Integer.toHexString(g.hashCode())
+        icons[key]?.let { return it.first }
+        val shape = smoothShape(drawable, w, h)
+        val made = Icon(key, g, NavShape.rects(alphaOf(shape, PICTURE_PX), PICTURE_PX, 2), NavShape.rects(alphaOf(shape, SMALL_PX), SMALL_PX, 1))
+        if (icons.size >= PICTURES_KEPT) icons.clear()
+        icons[key] = made to shape
+        return made
+    }
+
+    /** [drawable] large and smooth, with its empty margins cut off so the arrow fills the square. */
+    private fun smoothShape(drawable: Drawable, w: Int, h: Int): Bitmap {
+        val scale = 3
+        val side = ICON_PX * scale
+        val big = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        drawable.setBounds((side - w * scale) / 2, (side - h * scale) / 2, (side + w * scale) / 2, (side + h * scale) / 2)
+        drawable.draw(Canvas(big))
+        val px = IntArray(side * side)
+        big.getPixels(px, 0, side, 0, 0, side, side)
+        var left = side
+        var top = side
+        var right = -1
+        var bottom = -1
+        for (y in 0 until side) {
+            for (x in 0 until side) {
+                if (Color.alpha(px[y * side + x]) > 40) {
+                    left = minOf(left, x)
+                    right = maxOf(right, x)
+                    top = minOf(top, y)
+                    bottom = maxOf(bottom, y)
+                }
+            }
+        }
+        if (right < 0) return big
+        val out = Bitmap.createBitmap(PICTURE_PX, PICTURE_PX, Bitmap.Config.ARGB_8888)
+        val room = PICTURE_PX - 2 * PICTURE_MARGIN
+        val k = room.toFloat() / maxOf(right - left + 1, bottom - top + 1)
+        val dw = (right - left + 1) * k
+        val dh = (bottom - top + 1) * k
+        val x = (PICTURE_PX - dw) / 2
+        val y = (PICTURE_PX - dh) / 2
+        Canvas(out).drawBitmap(big, Rect(left, top, right + 1, bottom + 1), RectF(x, y, x + dw, y + dh), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        big.recycle()
+        return out
+    }
+
+    private fun alphaOf(shape: Bitmap, size: Int): IntArray {
+        val scaled = if (shape.width == size) shape else shape.scale(size, size)
+        val px = IntArray(size * size)
+        scaled.getPixels(px, 0, size, 0, 0, size, size)
+        if (scaled !== shape) scaled.recycle()
+        return IntArray(px.size) { Color.alpha(px[it]) }
     }
 
     /** "300 m Turn left" → ("300 m", "Turn left"), for when the chip is empty. */
@@ -666,7 +751,7 @@ class MapsNavigation(
 
     fun report(): List<String> = listOf(
         "Navigation: ${if (navKey != null) "active" else "idle"}, band app ${if (bandApp() != null) "installed" else "not installed"}, " +
-            "$updates updates ($liveUpdateLayout live-update, $olderLayout older), $sends sent, $iconsSent arrows, $vibrations vibrations, $opens opens",
+            "$updates updates ($liveUpdateLayout live-update, $olderLayout older), $sends sent, $iconsSent arrows, $pictures pictures, $vibrations vibrations, $opens opens",
     )
 
     companion object {
@@ -691,6 +776,20 @@ class MapsNavigation(
         /** Navigate build 1003 (Redmi Watch 6): says `alive` while it's open. */
         private const val ALIVE_APP_MIN_VERSION = 1003
         private const val ALIVE_MS = 20_000L
+
+        /** Navigate build 1004: takes finer outlines and asks for pictures. */
+        private const val FINE_APP_MIN_VERSION = 1004
+        private const val PICTURE_PX = 192
+        private const val PICTURE_MARGIN = 4
+        private const val SMALL_PX = 64
+        private const val PICTURES_KEPT = 40
+
+        /** What Navigate asks for: the arrow in white, in green close to the turn, and the small one for the next turn. */
+        private val PICTURE_STYLES = mapOf(
+            "w" to (Color.WHITE to PICTURE_PX),
+            "g" to (0xFF00C48C.toInt() to PICTURE_PX),
+            "n" to (0xFFFFCF56.toInt() to SMALL_PX),
+        )
         private const val MISSED_CUE_MS = 12_000L
 
         /** How long the band app gets to answer before it's opened again. */

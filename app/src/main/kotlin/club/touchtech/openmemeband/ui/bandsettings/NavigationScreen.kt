@@ -53,6 +53,7 @@ import club.touchtech.openmemeband.features.UnitSystem
 import club.touchtech.openmemeband.features.Units
 import club.touchtech.openmemeband.protocol.features.BandApp
 import club.touchtech.openmemeband.protocol.features.NavCue
+import club.touchtech.openmemeband.protocol.features.NavShape
 import club.touchtech.openmemeband.protocol.features.NavigationVibration
 import club.touchtech.openmemeband.ui.LocalUnits
 import club.touchtech.openmemeband.ui.alerts.Perm
@@ -373,12 +374,12 @@ private fun BandPreview(shown: MapsNavigation.Shown?) {
             val arrow = shown?.arrow
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (arrow != null) {
-                    ArrowGrid(arrow, ink, Modifier.size(48.dp))
+                    ArrowShape(arrow, 192, ink, Modifier.size(48.dp))
                 } else {
                     Icon(painterResource(R.drawable.ic_turn_left), null, Modifier.size(48.dp), tint = ink)
                 }
                 // The turn after this one, small in the corner as on the watch.
-                shown?.next?.let { ArrowGrid(it, c.inverseOnSurface, Modifier.align(Alignment.CenterEnd).size(18.dp)) }
+                shown?.next?.let { ArrowShape(it, 64, c.inverseOnSurface, Modifier.align(Alignment.CenterEnd).size(18.dp)) }
             }
             Text(shown?.distance ?: sampleDistance, style = Omb.text.figureM.copy(fontSize = 22.sp, lineHeight = 25.sp), color = ink, maxLines = 1)
             Text(
@@ -395,20 +396,14 @@ private fun BandPreview(shown: MapsNavigation.Shown?) {
     }
 }
 
-/** The arrow as the band draws it: 32 rows of 8 hex digits, one bit per block. */
+/** An arrow outline ([NavShape]) made for a square of [side] pixels. */
 @Composable
-private fun ArrowGrid(grid: String, color: Color, modifier: Modifier) {
+private fun ArrowShape(shape: String, side: Int, color: Color, modifier: Modifier) {
+    val rects = remember(shape) { NavShape.parse(shape) }
     Canvas(modifier) {
-        val size = NavigationVibration.GRID_SIZE
-        if (grid.length != NavigationVibration.GRID_HEX_LENGTH) return@Canvas
-        val cell = this.size.width / size
-        for (y in 0 until size) {
-            for (x in 0 until size) {
-                val nibble = grid[y * size / 4 + x / 4].digitToIntOrNull(16) ?: 0
-                // A little overlap hides the seams between blocks.
-                if (nibble shr (3 - x % 4) and 1 == 1) drawRect(color, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
-            }
-        }
+        val k = size.width / side
+        // A little overlap hides the seams between blocks.
+        rects.forEach { (x, y, w, h) -> drawRect(color, Offset(x * k, y * k), Size(w * k + 0.5f, h * k + 0.5f)) }
     }
 }
 

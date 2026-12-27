@@ -7,6 +7,7 @@ import interconnect from '@system.interconnect'
 import brightness from '@system.brightness'
 import vibrator from '@system.vibrator'
 import storage from '@system.storage'
+import file from '@system.file'
 import { createLink } from '../../../shared/link.js'
 
 const KEY = '__omb_nav__'
@@ -17,7 +18,11 @@ if (!host[KEY]) {
     loaded: false,
     trip: null, // последний шаг, пока маршрут идёт
     demo: false,
-    pics: {}, // картинки манёвров по ключу: телефон шлёт каждую один раз
+    pics: {}, // контуры манёвров по ключу: телефон шлёт каждый один раз
+    files: {}, // гладкие картинки, уже записанные в память часов: "ключ_стиль" -> адрес
+    asked: {},
+    imageOk: false, // хоть одна картинка показалась: контур под ней больше не нужен
+    imageBad: false, // часы не показывают картинки из памяти: остаются контуры
     inRoute: false, // экран маршрута открыт поверх главного
     off: null, // сдвиг времени и 12/24 часа с телефона
     h24: true,
@@ -84,8 +89,66 @@ export function clockText() {
 
 function remember(m) {
   if (Object.keys(G.pics).length > 8) G.pics = {}
-  if (m.k && m.g) G.pics[m.k] = m.g
-  if (m.nk && m.ng) G.pics[m.nk] = m.ng
+  if (m.k && (m.r || m.g)) G.pics[m.k] = { r: m.r, g: m.g }
+  if (m.nk && (m.nr || m.ng)) G.pics['n' + m.nk] = { r: m.nr, g: m.ng }
+}
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+function bytes(s) {
+  const out = new Uint8Array(Math.floor(s.length * 3 / 4) - (s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0))
+  let n = 0
+  let bits = 0
+  let acc = 0
+  for (let i = 0; i < s.length && n < out.length; i++) {
+    const v = B64.indexOf(s.charAt(i))
+    if (v < 0) continue
+    acc = ((acc << 6) | v) & 0xffffff
+    bits += 6
+    if (bits >= 8) { bits -= 8; out[n++] = (acc >> bits) & 255 }
+  }
+  return out
+}
+
+// Гладкую картинку манёвра телефон присылает по просьбе; показать её можно только файлом
+export function savePicture(m, done) {
+  if (!m.k || !m.s || !m.b) return
+  const id = m.k + '_' + m.s
+  const uri = 'internal://files/nav_' + id + '.png'
+  try {
+    file.writeArrayBuffer({
+      uri,
+      buffer: bytes(m.b).buffer,
+      success: () => { G.files[id] = uri; done() },
+      fail: () => { G.imageBad = true }
+    })
+  } catch (e) { G.imageBad = true }
+}
+
+export function askPicture(link, k, s) {
+  const id = k + '_' + s
+  if (!link || !k || G.imageBad || G.files[id]) return
+  const a = G.asked[id] || { n: 0, at: 0 }
+  if (a.n >= 3 || Date.now() - a.at < 6000) return
+  G.asked[id] = { n: a.n + 1, at: Date.now() }
+  link.send({ t: 'pic', k, s })
+}
+
+// "168 м", "Поверните налево" -> Через | 168 | метров. Когда идти прямо, до поворота ещё далеко: «Ещё»
+export function phrase(d, i) {
+  const p = /^\s*([\d.,\s]*\d)\s*(\S*)/.exec(d || '')
+  if (!p) return { pre: '', num: d || '', unit: '' }
+  const num = p[1]
+  const u = p[2].toLowerCase()
+  const onward = /прямо|почти|straight|almost/i.test(i || '')
+  if (!/[а-яё]/i.test(p[2] + (i || ''))) return { pre: onward ? '' : 'In', num, unit: p[2] }
+  let unit = p[2]
+  if (u === 'м' || u === 'm') {
+    const n = parseInt(num.replace(/\s/g, ''), 10)
+    const a = n % 10
+    const b = n % 100
+    unit = /[.,]/.test(num) || (a > 1 && a < 5 && (b < 12 || b > 14)) ? 'метра' : a === 1 && b !== 11 ? 'метр' : 'метров'
+  } else if (u === 'km') unit = 'км'
+  return { pre: onward ? 'Ещё' : 'Через', num, unit }
 }
 
 // Связь держит тот экран, который виден: появившись, он забирает её и просит текущий шаг (hello)
