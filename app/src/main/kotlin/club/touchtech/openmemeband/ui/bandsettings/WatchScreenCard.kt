@@ -35,7 +35,7 @@ import club.touchtech.openmemeband.ui.components.PillStyle
 import club.touchtech.openmemeband.ui.theme.Omb
 
 /** The Navigate build that has the map page. */
-internal const val WATCH_SCREEN_APP_VERSION = 1007
+internal const val WATCH_SCREEN_APP_VERSION = 1008
 
 /** Yandex Maps itself on the watch: what's missing, start and stop, and how fast the pictures go. */
 @OptIn(ExperimentalLayoutApi::class)

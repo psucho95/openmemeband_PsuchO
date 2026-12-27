@@ -21,4 +21,6 @@
     <string name="screen_app_maps">Карты</string>
     <string name="screen_app_navigator">Навигатор</string>
     <string name="screen_stats">Кадров: %1$d\nПотеряно: %2$d\nПоследний: %3$.1f КБ\nза %4$.1f с</string>
+    <string name="screen_refused">часы получили снимок, но не смогли показать (%1$s)</string>
+    <string name="screen_no_answer">часы не ответили на снимок</string>
 </resources>

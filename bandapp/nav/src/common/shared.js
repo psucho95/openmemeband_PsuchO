@@ -41,7 +41,7 @@ const TEXT = {
     wait: 'Жду телефон', waitMore: 'Маршрут из навигатора появится здесь сам',
     off: 'Телефон отключился', offMore: 'Жду, пока связь вернётся',
     idle: 'Готово к маршруту', idleMore: 'Запустите его в навигаторе на телефоне: экран откроется сам',
-    trip: 'Маршрут идёт', map: 'Карта Яндекса', mapWait: 'Открываю карту на телефоне', toRoute: 'К маршруту', demo: 'Показать демо', settings: 'Настройки', done: 'Готово',
+    trip: 'Маршрут идёт', map: 'Карта Яндекса', mapWait: 'Открываю карту на телефоне', mapGet: 'Получаю снимок', mapBad: 'Снимок не показался', toRoute: 'К маршруту', demo: 'Показать демо', settings: 'Настройки', done: 'Готово',
     then: 'затем', end: 'Маршрут завершён', now: 'Сейчас',
     setKeep: 'Не гасить экран в пути', setBack: 'Возвращаться к маршруту', setNow: '«Сейчас» у поворота',
     setEarly: 'Раннее предупреждение', setLang: 'Язык', langName: 'Русский',
@@ -52,7 +52,7 @@ const TEXT = {
     wait: 'Waiting for the phone', waitMore: 'Directions will show here by themselves',
     off: 'Phone disconnected', offMore: 'Waiting for it to come back',
     idle: 'Ready to go', idleMore: 'Start directions on the phone: this screen opens by itself',
-    trip: 'On the way', map: 'Yandex map', mapWait: 'Opening the map on the phone', toRoute: 'Directions', demo: 'Show a demo', settings: 'Settings', done: 'Done',
+    trip: 'On the way', map: 'Yandex map', mapWait: 'Opening the map on the phone', mapGet: 'Getting the picture', mapBad: 'Can’t show the picture', toRoute: 'Directions', demo: 'Show a demo', settings: 'Settings', done: 'Done',
     then: 'then', end: 'You have arrived', now: 'Now',
     setKeep: 'Keep the screen on', setBack: 'Return to directions', setNow: '"Now" at the turn',
     setEarly: 'Warn earlier at speed', setLang: 'Language', langName: 'English',
@@ -151,7 +151,7 @@ export function savePicture(m, done) {
   try {
     file.writeArrayBuffer({
       uri,
-      buffer: decode(m.b).buffer,
+      buffer: decode(m.b), // именно Uint8Array: ArrayBuffer часы не принимают
       success: () => { G.files[id] = uri; done() },
       fail: () => { G.imageBad = true }
     })

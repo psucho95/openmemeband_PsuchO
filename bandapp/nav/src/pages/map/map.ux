@@ -87,6 +87,8 @@ export default {
     // Каждый кусок кратен четырём знакам, поэтому разбирается сам по себе
     S.parts[m.i] = decode(m.b || '')
     S.got++
+    // Пока на экране пусто, видно, что снимок идёт
+    if (!S.any) this.note = t('mapGet') + ' ' + S.got + '/' + m.c
     if (S.got < m.c) return
     const size = S.parts.reduce((a, p) => a + p.length, 0)
     const all = new Uint8Array(size)
@@ -100,11 +102,11 @@ export default {
     const started = Date.now()
     // Имя каждый раз новое: картинку со старым именем часы берут из кэша
     const uri = 'internal://files/map_' + started + '.jpg'
-    const no = () => { if (S.link) S.link.send({ t: 'ma', n, ok: 0, w: Date.now() - started }) }
+    const no = (d, code) => this.bad(n, started, 'w' + (code || ''))
     try {
       file.writeArrayBuffer({
         uri,
-        buffer: all.buffer,
+        buffer: all, // именно Uint8Array: ArrayBuffer часы не принимают
         success: () => {
           S.files.push(uri)
           S.shown = { n, started }
@@ -115,7 +117,12 @@ export default {
         },
         fail: no
       })
-    } catch (e) { no() }
+    } catch (e) { no(null, 'x') }
+  },
+
+  bad(n, started, why) {
+    if (!S.any) this.note = t('mapBad') + ' (' + why + ')'
+    if (S.link) S.link.send({ t: 'ma', n, ok: 0, w: Date.now() - started, e: why })
   },
 
   lowShown() { this.shown(0, false) },
@@ -139,7 +146,7 @@ export default {
     if (!s) return
     S.shown = null
     if (S.wait) { clearTimeout(S.wait); S.wait = null }
-    if (S.link) S.link.send({ t: 'ma', n: s.n, ok: 0, w: Date.now() - s.started, e: 1 })
+    this.bad(s.n, s.started, 'i')
   },
 
   drop(uri) { try { file.delete({ uri, success: () => {}, fail: () => {} }) } catch (e) {} },

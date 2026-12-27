@@ -42,8 +42,14 @@ public class PictureStream {
         }
     }
 
+    /** The pieces arrived but the watch couldn't show the picture: their size isn't to blame. */
+    public fun onRefused() {
+        lost++
+        lostInRow = 0
+    }
+
     public companion object {
-        private val PIECES = listOf(3000, 1200, 480)
+        private val PIECES = listOf(1200, 480)
         private const val START_BYTES = 8_000
         private const val MIN_BYTES = 3_000
         private const val MAX_BYTES = 30_000

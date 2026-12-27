@@ -8,6 +8,7 @@ import android.os.IBinder
 import android.os.SystemClock
 import android.util.Base64
 import club.touchtech.openmemeband.BuildConfig
+import club.touchtech.openmemeband.R
 import club.touchtech.openmemeband.data.BandConnection
 import club.touchtech.openmemeband.diagnostics.LogBook
 import club.touchtech.openmemeband.features.BandAppLink
@@ -213,10 +214,15 @@ class WatchScreen(
             if (arrived) {
                 pace.onShown(picture.size, took)
             } else {
-                pace.onLost()
+                if (answer != null) pace.onRefused() else pace.onLost()
                 redraw = true
             }
-            _state.update { it.copy(pictures = pace.delivered, lost = pace.lost, bytes = picture.size, tookMs = took, picture = picture) }
+            val error = when {
+                arrived -> null
+                answer != null -> context.getString(R.string.screen_refused, answer.optString("e"))
+                else -> context.getString(R.string.screen_no_answer)
+            }
+            _state.update { it.copy(error = error, pictures = pace.delivered, lost = pace.lost, bytes = picture.size, tookMs = took, picture = picture) }
             if (pace.delivered % 20 == 1 || !arrived) {
                 // From the watch: ms to write and show it, l when it never said "shown", e when it can't draw it.
                 LogBook.i("Hidden screen: ${picture.size} bytes in pieces of ${pace.pieceChars}, ${if (arrived) "$took ms" else if (answer != null) "refused" else "lost"} ${answer ?: ""}")

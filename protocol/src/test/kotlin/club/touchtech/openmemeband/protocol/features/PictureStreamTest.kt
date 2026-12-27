@@ -18,8 +18,8 @@ class PictureStreamTest {
     @Test
     fun `pieces get smaller while nothing arrives, and stay once something does`() {
         val s = PictureStream()
-        assertEquals(3000, s.pieceChars)
-        repeat(2) { s.onLost() }
+        assertEquals(1200, s.pieceChars)
+        repeat(5) { s.onRefused() }
         assertEquals(1200, s.pieceChars)
         s.onShown(3_000, 900)
         repeat(3) { s.onLost() }

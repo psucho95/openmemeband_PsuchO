@@ -21,4 +21,6 @@
     <string name="screen_app_maps">Maps</string>
     <string name="screen_app_navigator">Navigator</string>
     <string name="screen_stats">Pictures: %1$d\nLost: %2$d\nLast: %3$.1f KB\nin %4$.1f s</string>
+    <string name="screen_refused">the watch got the picture but couldn’t show it (%1$s)</string>
+    <string name="screen_no_answer">the watch didn’t answer to the picture</string>
 </resources>
