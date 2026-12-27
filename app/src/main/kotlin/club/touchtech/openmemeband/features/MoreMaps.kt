@@ -18,7 +18,12 @@ import club.touchtech.openmemeband.protocol.features.NavNotice
  * parsing itself is [NavNotice]. Must run on the main thread, where the listener's callbacks arrive.
  */
 object MoreMaps {
-    class Reading(val notice: NavNotice, val arrow: Drawable?)
+    class Reading(
+        val notice: NavNotice,
+        val arrow: Drawable?,
+        /** The turn after this one; Yandex shows it when the two are close together. */
+        val next: Drawable?,
+    )
 
     /** Package names; an app's variants (a suffix after a dot) count too. */
     private val PACKAGES = listOf(
@@ -33,6 +38,8 @@ object MoreMaps {
 
     /** Where Yandex puts the turn arrow: one of the two is visible. */
     private val ARROW_IDS = listOf("primaryIconTinted", "primaryIcon")
+
+    private val NEXT_IDS = listOf("secondaryIconTinted", "secondaryIcon")
 
     fun handles(packageName: String): Boolean = PACKAGES.any { packageName == it || packageName.startsWith("$it.") }
 
@@ -65,7 +72,7 @@ object MoreMaps {
         val arrow = ARROW_IDS.firstNotNullOfOrNull { pictures[it] }
             ?: pictures.values.filter(::squarish).maxByOrNull { it.intrinsicWidth * it.intrinsicHeight }
             ?: n.getLargeIcon()?.loadDrawable(context)
-        return Reading(notice, arrow)
+        return Reading(notice, arrow, NEXT_IDS.firstNotNullOfOrNull { pictures[it] })
     }
 
     private fun squarish(d: Drawable): Boolean {

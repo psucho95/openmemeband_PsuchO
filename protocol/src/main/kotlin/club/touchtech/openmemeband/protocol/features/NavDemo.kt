@@ -9,6 +9,8 @@ public object NavDemo {
         public val notice: NavNotice,
         /** Trip progress, 0-100. */
         public val progress: Int,
+        /** The turn after this one, once this one is close. */
+        public val next: Turn?,
     )
 
     /** How long each step stays. */
@@ -17,6 +19,7 @@ public object NavDemo {
     private class Leg(val turn: Turn, val metres: Int, val ru: String, val en: String)
 
     private const val STRIDE = 15
+    private const val NEXT_AT = 60
     private val LEGS = listOf(
         Leg(Turn.RIGHT, 150, "Поверните направо", "Turn right"),
         Leg(Turn.LEFT, 150, "Поверните налево на Садовую улицу", "Turn left onto Garden Street"),
@@ -28,7 +31,7 @@ public object NavDemo {
         val total = LEGS.sumOf { it.metres }
         val unit = if (russian) "м" else "m"
         var before = 0
-        return LEGS.flatMap { leg ->
+        return LEGS.flatMapIndexed { i, leg ->
             val start = before
             before += leg.metres
             (leg.metres downTo STRIDE step STRIDE).map { metres ->
@@ -37,6 +40,7 @@ public object NavDemo {
                     leg.turn,
                     NavNotice("$metres $unit", if (russian) leg.ru else leg.en, listOf("$left $unit", if (russian) "демо" else "demo"), left.toDouble()),
                     NavNotice.progress(total.toDouble(), left.toDouble()),
+                    LEGS.getOrNull(i + 1)?.turn?.takeIf { metres <= NEXT_AT },
                 )
             }
         }

@@ -25,7 +25,7 @@
     <string name="bandsettings_nav_send">Send directions</string>
     <string name="bandsettings_nav_send_sub">Google Maps, Yandex, 2GIS, MAPS.ME, Organic Maps, OsmAnd</string>
     <string name="bandsettings_nav_auto">Open Navigate automatically</string>
-    <string name="bandsettings_nav_auto_sub">Keeps the band screen on, closes a few seconds after you arrive</string>
+    <string name="bandsettings_nav_auto_sub">Comes back at the next turn if you close it on the band</string>
     <string name="bandsettings_nav_vibration">Turn vibration patterns</string>
     <string name="bandsettings_nav_vibration_sub">Distinct wrist buzzes for turns and arrival; off stays silent</string>
     <string name="bandsettings_nav_vib_legend">Vibration patterns</string>

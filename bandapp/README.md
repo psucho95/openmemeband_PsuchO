@@ -63,6 +63,8 @@ Seen on a Band 10 (firmware 3.2.7, Vela 3.6.1, API level 2):
 | phone → band | `clock` | `o` the phone's UTC offset in minutes, `h24` its 12/24-hour setting; sent with each hello, for the clock at the top (0.6.0) |
 | band → phone | `hello` | App opened: send the current step (answered with `welcome`, see above) |
 | band → phone | `need` | Got a new arrow key without its picture: resend |
+| phone → band | `nav` (plus fork) | `nk` the key of the turn after this one, `""` when unknown, and `ng` its picture, sent like `g` |
+| band → phone | `ok` / `alive` (build 1003) | Got a new picture / still open, about every 9 s: silence during a trip means the app was closed, and the phone opens it again at the next turn |
 
 Navigate 0.1.0 also took a PNG and showed it as a `data:` URI image, which froze the Band 10. Don't load images sent from the phone that way.
 

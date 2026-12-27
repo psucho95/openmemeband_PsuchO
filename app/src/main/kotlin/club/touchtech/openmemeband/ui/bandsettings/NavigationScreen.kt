@@ -371,10 +371,14 @@ private fun BandPreview(shown: MapsNavigation.Shown?) {
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             val arrow = shown?.arrow
-            if (arrow != null) {
-                ArrowGrid(arrow, ink, Modifier.size(48.dp))
-            } else {
-                Icon(painterResource(R.drawable.ic_turn_left), null, Modifier.size(48.dp), tint = ink)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (arrow != null) {
+                    ArrowGrid(arrow, ink, Modifier.size(48.dp))
+                } else {
+                    Icon(painterResource(R.drawable.ic_turn_left), null, Modifier.size(48.dp), tint = ink)
+                }
+                // The turn after this one, small in the corner as on the watch.
+                shown?.next?.let { ArrowGrid(it, c.inverseOnSurface, Modifier.align(Alignment.CenterEnd).size(18.dp)) }
             }
             Text(shown?.distance ?: sampleDistance, style = Omb.text.figureM.copy(fontSize = 22.sp, lineHeight = 25.sp), color = ink, maxLines = 1)
             Text(

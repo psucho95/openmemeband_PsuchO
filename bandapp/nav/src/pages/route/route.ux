@@ -1,0 +1,223 @@
+<template>
+  <div class="page" @click="onTap">
+    <text class="clock">{{ clock }}</text>
+
+    <div class="arrow" show="{{ state === 'step' }}">
+      <div for="{{ r in rects }}" class="px" style="left: {{ r.x }}px; top: {{ r.y }}px; width: {{ r.w }}px; height: {{ r.h }}px; background-color: {{ color }};"></div>
+    </div>
+
+    <div class="next" show="{{ state === 'step' && hasNext }}">
+      <div for="{{ r in nextRects }}" class="px" style="left: {{ r.x + 10 }}px; top: {{ r.y + 10 }}px; width: {{ r.w }}px; height: {{ r.h }}px; background-color: #ffcf56;"></div>
+    </div>
+    <text class="nextText" show="{{ state === 'step' && hasNext }}">затем</text>
+
+    <text class="dist" show="{{ state === 'step' }}" style="color: {{ color }};">{{ dist }}</text>
+    <text class="{{ long ? 'instrLong' : 'instr' }}" show="{{ state === 'step' }}">{{ instr }}</text>
+    <text class="title" show="{{ state !== 'step' }}">{{ title }}</text>
+
+    <div class="track" show="{{ state === 'step' && fill >= 0 }}">
+      <div class="fill" style="width: {{ fill < 0 ? 0 : fill }}px;"></div>
+    </div>
+    <text class="{{ stale ? 'etaStale' : 'eta' }}" show="{{ state === 'step' }}">{{ stale ? 'Телефон отключился' : eta }}</text>
+  </div>
+</template>
+
+<style>
+.page { width: 432px; height: 514px; background-color: #000000; }
+.clock { position: absolute; left: 116px; top: 14px; width: 200px; height: 36px; font-size: 28px; color: #9aa7b0; text-align: center; }
+.arrow { position: absolute; left: 120px; top: 60px; width: 192px; height: 192px; }
+.px { position: absolute; }
+.next { position: absolute; left: 324px; top: 92px; width: 84px; height: 84px; border-radius: 22px; background-color: #1c232a; }
+.nextText { position: absolute; left: 312px; top: 180px; width: 108px; height: 30px; font-size: 22px; color: #ffcf56; text-align: center; }
+.dist { position: absolute; left: 16px; top: 262px; width: 400px; height: 84px; font-size: 68px; font-weight: bold; text-align: center; lines: 1; }
+.instr { position: absolute; left: 26px; top: 348px; width: 380px; height: 84px; font-size: 32px; color: #ffffff; text-align: center; lines: 2; text-overflow: ellipsis; }
+.instrLong { position: absolute; left: 26px; top: 342px; width: 380px; height: 98px; font-size: 26px; color: #ffffff; text-align: center; lines: 3; text-overflow: ellipsis; }
+.track { position: absolute; left: 66px; top: 446px; width: 300px; height: 8px; border-radius: 4px; background-color: #26303a; }
+.fill { height: 8px; border-radius: 4px; background-color: #00c48c; }
+.eta { position: absolute; left: 56px; top: 460px; width: 320px; height: 34px; font-size: 24px; color: #9aa7b0; text-align: center; lines: 1; }
+.etaStale { position: absolute; left: 56px; top: 460px; width: 320px; height: 34px; font-size: 24px; color: #ff6b6b; text-align: center; lines: 1; }
+.title { position: absolute; left: 26px; top: 200px; width: 380px; height: 90px; font-size: 36px; font-weight: bold; color: #ffffff; text-align: center; lines: 2; }
+</style>
+
+<script>
+// Экран маршрута. Открывается поверх главного, свайп «назад» возвращает туда.
+import router from '@system.router'
+import app from '@system.app'
+import { G, keepOn, quiet, buzz, clockText, openLink, alive, isClose } from '../../common/shared.js'
+
+// Стрелка: 32 строки по 8 шестнадцатеричных цифр; клетка 6 px, у следующего манёвра 2 px
+const SIZE = 32
+const S = { link: null, timer: null, exitTimer: null, demo: null, key: '', next: '', tapAt: 0, hidden: false }
+
+// Демо-маршрут без телефона: стрелка, вибрация, метров до манёвра, текст
+const DEMO = [
+  ['00000000000000000000000000000000000000000000080000000c0000000e0000000f8000000fc000ffffe001fffff801fffffc01fffff801ffffe001e00fc001e00f8001e00e0001e00c0001e0080001e0000001e0000001e0000001e0000001e0000001e0000001e0000001e0000001e0000001e0000001c0000000000000', 'r', 150, 'Поверните направо'],
+  ['000000000000000000000000000000000000000000100000003000000070000001f0000003f0000007ffff001fffff803fffff801fffff8007ffff8003f0078001f00780007007800030078000100780000007800000078000000780000007800000078000000780000007800000078000000780000007800000038000000000', 'l', 150, 'Поверните налево на Садовую улицу'],
+  ['0000000000000000000ff000001ff800007ffe00007ffe0000fc3f0001f81f8001f00f8001e0078001e0078001e0078001e0078001e0078001e0078001e0078001e0078001e0078003e007803fff07801ffe07801ffc07800ffc078007f8078003f0078003e0078001e0078000c0078000000780000007800000038000000000', 'u', 90, 'Развернитесь'],
+  ['000000000180000003c0000003c0000003f0000003fe000003ffc00003fff00003fffe0003ffffc003ffffe003ffff8003fffc0003ffe00003ff800003fc000003f0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000001800000', 's', 60, 'Почти на месте']
+]
+const DEMO_NEXT_AT = 60 // за столько метров виден следующий манёвр
+
+export default {
+  private: {
+    state: 'load', title: '', clock: '', rects: [], nextRects: [], hasNext: false,
+    color: '#ffffff', dist: '', instr: '', long: false, eta: '', fill: -1, stale: false
+  },
+
+  onInit() {
+    S.key = ''
+    S.next = ''
+    S.hidden = false
+    S.exitTimer = null
+    this.tick()
+    S.timer = setInterval(() => this.tick(), 3000)
+    if (G.demo) this.startDemo()
+    // Последний шаг уже известен: показать сразу, свежий приедет в ответ на hello
+    else if (G.trip) this.onNav(Object.assign({}, G.trip, { v: '' }))
+    S.link = openLink(this)
+  },
+
+  onShow() {
+    if (!S.hidden) return
+    S.hidden = false
+    this.tick()
+    if (S.link) S.link.stop()
+    S.link = openLink(this)
+  },
+  onHide() { S.hidden = true },
+
+  onDestroy() {
+    if (S.timer) clearInterval(S.timer)
+    if (S.exitTimer) clearTimeout(S.exitTimer)
+    if (S.demo) { clearInterval(S.demo); clearTimeout(S.demo); S.demo = null }
+    if (S.link) S.link.stop()
+    quiet()
+    if (!G.trip) keepOn(false)
+  },
+
+  put(name, v) { if (this[name] !== v) this[name] = v },
+
+  tick() {
+    this.put('clock', clockText())
+    alive(S.link)
+    if (this.state === 'step' && !this.stale) keepOn(true)
+  },
+
+  online(on) {
+    if (on || G.demo || this.state !== 'step') return
+    this.stale = true
+    this.color = '#5c6670'
+    this.hasNext = false
+    keepOn(false)
+  },
+
+  onMsg(m) {
+    if (m.t === 'nav') {
+      if (S.demo) { clearInterval(S.demo); clearTimeout(S.demo); S.demo = null; G.demo = false }
+      this.onNav(m)
+    } else if (G.demo) return
+    else if (m.t === 'idle') { if (this.state !== 'end') this.leave() }
+    else if (m.t === 'end') this.showEnd(m.v, true)
+  },
+
+  leave() { try { router.back() } catch (e) {} },
+
+  onNav(m) {
+    if (S.exitTimer) { clearTimeout(S.exitTimer); S.exitTimer = null }
+    const i = m.i || ''
+    this.put('dist', m.d || '')
+    this.put('instr', i)
+    this.put('long', i.length > 40)
+    this.put('eta', (m.e || []).map((x) => String(x).replace(/\s*ETA$/, '')).join(' · '))
+    this.put('fill', typeof m.p === 'number' && m.p >= 0 ? Math.round(m.p * 3) : -1)
+    this.put('stale', false)
+    this.put('color', isClose(m.d) ? '#00c48c' : '#ffffff')
+    this.put('state', 'step')
+    keepOn(true)
+    if (m.v) buzz(m.v)
+    let need = false
+    let got = false
+    if (m.k && m.k !== S.key) {
+      const g = m.g || G.pics[m.k]
+      if (g) { S.key = m.k; this.rects = this.parse(g, 6); got = true } else need = true
+    }
+    if (m.nk && m.nk !== S.next) {
+      const g = m.ng || G.pics[m.nk]
+      if (g) { S.next = m.nk; this.nextRects = this.parse(g, 2); got = true } else need = true
+    }
+    this.put('hasNext', !!m.nk && m.nk === S.next)
+    if (S.link && !G.demo) {
+      if (need) S.link.send({ t: 'need' }); else if (got) S.link.send({ t: 'ok' })
+    }
+  },
+
+  // После настоящего маршрута приложение закрывается само, после демо остаётся
+  showEnd(v, quit) {
+    this.state = 'end'
+    this.title = 'Маршрут завершён'
+    keepOn(false)
+    if (v) buzz(v)
+    if (S.exitTimer) clearTimeout(S.exitTimer)
+    S.exitTimer = setTimeout(() => {
+      S.exitTimer = null
+      if (!quit) { this.leave(); return }
+      try { app.terminate() } catch (x) { try { this.$app.exit() } catch (y) { this.leave() } }
+    }, quit ? 8000 : 4000)
+  },
+
+  // Нажатие в любом месте останавливает демо
+  onTap() { if (S.demo && Date.now() - S.tapAt > 800) this.leave() },
+
+  startDemo() {
+    S.tapAt = Date.now()
+    const total = DEMO.reduce((a, d) => a + d[2], 0)
+    let leg = 0
+    let m = DEMO[0][2]
+    let left = total
+    const step = () => {
+      const d = DEMO[leg]
+      const after = m <= DEMO_NEXT_AT ? DEMO[leg + 1] : null
+      this.onNav({
+        d: m + ' м', i: d[3], e: ['Демо', 'ещё ' + left + ' м'], p: Math.round(100 - 100 * left / total),
+        k: 'demo' + leg, g: d[0], nk: after ? 'demo' + (leg + 1) : '', ng: after ? after[0] : '',
+        v: (m === d[2] && leg > 0) || m === 45 ? d[1] : ''
+      })
+      m -= 15
+      left -= 15
+      if (m > 0) return
+      leg++
+      if (leg < DEMO.length) { m = DEMO[leg][2]; return }
+      clearInterval(S.demo)
+      S.demo = setTimeout(() => {
+        S.demo = null
+        this.showEnd('a', false)
+      }, 1500)
+    }
+    S.demo = setInterval(step, 1500)
+    step()
+  },
+
+  // Соседние строки с одинаковым отрезком склеиваются: блоков выходит в разы меньше
+  parse(g, cell) {
+    const out = []
+    let open = {}
+    for (let y = 0; y < SIZE && (y + 1) * 8 <= g.length; y++) {
+      const next = {}
+      let x = 0
+      const on = (i) => i < SIZE && (parseInt(g.charAt(y * 8 + (i >> 2)), 16) >> (3 - (i & 3))) & 1
+      while (x < SIZE) {
+        if (!on(x)) { x++; continue }
+        const st = x
+        while (on(x)) x++
+        const k = st + '_' + (x - st)
+        const r = open[k] || { x: st * cell, y: y * cell, w: (x - st) * cell, h: 0 }
+        if (!open[k]) out.push(r)
+        r.h += cell
+        next[k] = r
+      }
+      open = next
+    }
+    return out
+  }
+}
+</script>

@@ -16,6 +16,7 @@ import club.touchtech.openmemeband.diagnostics.LogBook
 import club.touchtech.openmemeband.protocol.features.NavCue
 import club.touchtech.openmemeband.protocol.features.NavDemo
 import club.touchtech.openmemeband.protocol.features.NavNotice
+import club.touchtech.openmemeband.protocol.features.NavigationVibration
 import club.touchtech.openmemeband.protocol.features.NavigationVibrationTracker
 import club.touchtech.openmemeband.protocol.features.Vibration
 import kotlinx.coroutines.CoroutineScope
@@ -60,7 +61,7 @@ class MapsNavigation(
     )
 
     /** One step as the band shows it. [arrow] is the picture in the band's own format. */
-    data class Shown(val distance: String, val text: String, val arrival: String, val progress: Int, val arrow: String?)
+    data class Shown(val distance: String, val text: String, val arrival: String, val progress: Int, val arrow: String?, val next: String? = null)
 
     private data class Step(
         val distance: String,
@@ -72,9 +73,11 @@ class MapsNavigation(
         val traffic: List<String>? = null,
         /** True for Android 16+ live-update notifications where [text] is a maneuver instruction rather than a road name. */
         val isInstruction: Boolean = true,
+        /** The turn after this one, when the map app shows it. */
+        val next: Icon? = null,
     )
 
-    private class Icon(val key: String, val grid: String)
+    private data class Icon(val key: String, val grid: String)
 
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status.asStateFlow()
@@ -87,6 +90,11 @@ class MapsNavigation(
 
     /** Icon key the band app has had in this session, so the arrow goes once per turn. */
     private var iconSentKey: String? = null
+    private var nextSentKey: String? = null
+
+    /** A turn buzz sent while the band app was closed: it's played when the app is back, if still fresh. */
+    private var missedCue = ""
+    private var missedCueAt = 0L
     private var pending: Job? = null
     private var dirty = false
     private var lastSentAt = 0L
@@ -161,6 +169,7 @@ class MapsNavigation(
         if (reading == null || !settings().navOn) return true
         val notice = reading.notice
         val ic = reading.arrow?.let { d -> runCatching { renderIcon(d) }.onFailure { LogBook.w("Navigation icon failed", it) }.getOrNull() }
+        val next = reading.next?.let { d -> runCatching { renderIcon(d) }.getOrNull() }
         val approach = NavNotice.isApproach(notice.instruction)
         val left = if (approach) NavNotice.metres(notice.distance) else notice.metresLeft
         val progress = synchronized(lock) {
@@ -168,7 +177,7 @@ class MapsNavigation(
             if (left > metresAtStart) metresAtStart = left
             NavNotice.progress(metresAtStart, left)
         }
-        return onStep(sbn.key, {}, Step(notice.distance, notice.instruction, notice.arrival, progress, null), ic)
+        return onStep(sbn.key, {}, Step(notice.distance, notice.instruction, notice.arrival, progress, null, next = next), ic)
     }
 
     /** Takes over a parsed step: shows it on the phone card and sends it to the band. */
@@ -194,16 +203,22 @@ class MapsNavigation(
             if (starting) onStarting()
             navKey = key
             if (next == step) return true
+            val turnNews = next.text != step?.text || (NavigationVibration.isCloseDistance(next.distance) && !NavigationVibration.isCloseDistance(step?.distance.orEmpty()))
             step = next
             if (starting) {
                 iconSentKey = null
+                nextSentKey = null
                 lastSentJson = null
                 vibrationTracker.reset()
                 LogBook.i("Navigation started")
                 openLocked(now)
+            } else if (turnNews && bandAppClosed(now)) {
+                // Closed on the band meanwhile: bring it back for the turn.
+                LogBook.i("The band app is closed: opening it for the turn")
+                openLocked(now)
             }
             if (installed) scheduleLocked()
-            shown = Shown(next.distance, next.text, next.eta.joinToString(" · "), next.progress, icon?.grid)
+            shown = Shown(next.distance, next.text, next.eta.joinToString(" · "), next.progress, icon?.grid, next.next?.grid)
         }
         _status.value = Status(active = true, bandAppInstalled = installed, shown = shown, demo = key == DEMO_KEY)
         return true
@@ -212,8 +227,8 @@ class MapsNavigation(
     /**
      * Opens Navigate for the trip that just started, so nobody has to open it on the band. One
      * request isn't enough: the band may be out of reach at that moment, or its app list not read
-     * yet. Tries again until the app answers, then leaves it alone: closing it on the band holds
-     * until the next trip. Caller holds [lock].
+     * yet. Tries again until the app answers. An app closed on the band during the trip comes back
+     * the same way at the next turn. Caller holds [lock].
      */
     private fun openLocked(startedAt: Long) {
         opening?.cancel()
@@ -235,6 +250,10 @@ class MapsNavigation(
         }
     }
 
+    /** True when Navigate has stopped saying it's there (`alive`, about every 9 s, since build 1003). Caller holds [lock]. */
+    private fun bandAppClosed(now: Long): Boolean =
+        opening?.isActive != true && heardAt > 0 && now - heardAt > ALIVE_MS && (bandApp()?.versionCode ?: 0) >= ALIVE_APP_MIN_VERSION
+
     /** Starts the demo trip, or stops it when it's running. Real directions are never interrupted. */
     fun toggleDemo() {
         synchronized(lock) {
@@ -246,7 +265,7 @@ class MapsNavigation(
                 demo = scope.launch {
                     val russian = java.util.Locale.getDefault().language == "ru"
                     for (s in NavDemo.steps(russian)) {
-                        onStep(DEMO_KEY, {}, Step(s.notice.distance, s.notice.instruction, s.notice.arrival, s.progress, null), renderIcon(demoArrow(s.turn)))
+                        onStep(DEMO_KEY, {}, Step(s.notice.distance, s.notice.instruction, s.notice.arrival, s.progress, null, next = s.next?.let { renderIcon(demoArrow(it)) }), renderIcon(demoArrow(s.turn)))
                         delay(NavDemo.STEP_MS)
                     }
                     synchronized(lock) { demo = null }
@@ -352,6 +371,7 @@ class MapsNavigation(
         heardAt = System.currentTimeMillis()
         synchronized(lock) {
             iconSentKey = null
+            nextSentKey = null
             lastSentJson = null
         }
         sendClock()
@@ -376,6 +396,7 @@ class MapsNavigation(
             "hello" -> {
                 synchronized(lock) {
                     iconSentKey = null
+                    nextSentKey = null
                     lastSentJson = null
                 }
                 sendClock()
@@ -384,6 +405,7 @@ class MapsNavigation(
             "need" -> {
                 synchronized(lock) {
                     iconSentKey = null
+                    nextSentKey = null
                     lastSentJson = null
                 }
                 sendNow(allowVibration = false)
@@ -428,22 +450,28 @@ class MapsNavigation(
                 .put("e", JSONArray(s.eta))
                 .put("p", s.progress)
                 .put("k", s.iconKey ?: "")
+                .put("nk", s.next?.key ?: "")
             s.traffic?.let { msg.put("tc", JSONArray(it)) }
             val ic = icon
             val grid = ic?.takeIf { it.key == s.iconKey }?.grid
             val withIcon = grid != null && ic.key != iconSentKey
+            val nextNow = s.next?.takeIf { it.key != nextSentKey }
             val core = msg.toString()
             val canControlBandVib = bandAppSupportsVibrationControl()
             val usePhoneVib = supportsCustomVibration()
 
             if (!allowVibration || !canControlBandVib) {
-                if (!withIcon && core == lastSentJson) return
+                val missed = missedCue.takeIf { System.currentTimeMillis() - missedCueAt < MISSED_CUE_MS }.orEmpty()
+                if (!withIcon && nextNow == null && missed.isEmpty() && core == lastSentJson) return
                 if (withIcon) msg.put("g", grid)
-                if (canControlBandVib) msg.put("v", "")
+                nextNow?.let { msg.put("ng", it.grid) }
+                if (canControlBandVib) msg.put("v", missed)
                 if (link.send(NAV_APP, msg.toString())) {
                     sends++
                     lastSentAt = System.currentTimeMillis()
                     lastSentJson = core
+                    missedCue = ""
+                    nextNow?.let { nextSentKey = it.key }
                     if (withIcon) {
                         iconSentKey = ic.key
                         iconsSent++
@@ -465,12 +493,18 @@ class MapsNavigation(
             val vibEnabled = settings().navVibration
             val cue = decision.cue?.takeIf { vibEnabled }
             val bandVibCode = if (cue != null && !usePhoneVib) cue.code else ""
-            val needScreenSend = withIcon || bandVibCode.isNotEmpty() || core != lastSentJson
+            val needScreenSend = withIcon || nextNow != null || bandVibCode.isNotEmpty() || core != lastSentJson
 
             if (needScreenSend) {
                 if (withIcon) msg.put("g", grid)
+                nextNow?.let { msg.put("ng", it.grid) }
                 msg.put("v", bandVibCode)
                 if (!link.send(NAV_APP, msg.toString())) return
+                nextNow?.let { nextSentKey = it.key }
+                if (bandVibCode.isNotEmpty() && (opening?.isActive == true || bandAppClosed(System.currentTimeMillis()))) {
+                    missedCue = bandVibCode
+                    missedCueAt = System.currentTimeMillis()
+                }
                 sends++
                 lastSentAt = System.currentTimeMillis()
                 lastSentJson = core
@@ -653,6 +687,11 @@ class MapsNavigation(
         private const val DEMO_KEY = "demo"
 
         private const val OPEN_TRIES = 4
+
+        /** Navigate build 1003 (Redmi Watch 6): says `alive` while it's open. */
+        private const val ALIVE_APP_MIN_VERSION = 1003
+        private const val ALIVE_MS = 20_000L
+        private const val MISSED_CUE_MS = 12_000L
 
         /** How long the band app gets to answer before it's opened again. */
         private const val OPEN_WAIT_MS = 8_000L
