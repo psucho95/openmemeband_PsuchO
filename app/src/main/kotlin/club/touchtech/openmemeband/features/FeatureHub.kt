@@ -19,6 +19,7 @@ import club.touchtech.openmemeband.protocol.features.Incoming
 import club.touchtech.openmemeband.protocol.features.SettingKind
 import club.touchtech.openmemeband.protocol.features.WearMode
 import java.io.File
+import club.touchtech.openmemeband.screen.WatchScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -89,6 +90,7 @@ class FeatureHub(private val context: Context, private val manager: BandManager)
     val storage = StorageLeft(connection, scope) { bandSettings.awaitConnectReads() }
     val bandApps = BandAppLink(connection, scope, files.apps)
     val navigation = MapsNavigation(context, bandApps, connection, scope, current)
+    val watchScreen = WatchScreen(context, bandApps, connection, scope).also { screen -> navigation.onOther = screen::onMessage }
     val qrCodes = QrCodes(context, bandApps, scope)
     val health = HealthHub(context, connection, scope)
     val calendar = CalendarFeed(context, connection, scope, current)
@@ -344,7 +346,7 @@ class FeatureHub(private val context: Context, private val manager: BandManager)
     }
 
     private fun report(): List<String> =
-        notifications.report() + calls.report() + find.report() + weather.report() + music.report() + alarms.report() + schedule.report() + icons.report() + files.report() + storage.report() + bandApps.report() + navigation.report() + qrCodes.report() + bandSettings.report() + health.report() +
+        notifications.report() + calls.report() + find.report() + weather.report() + music.report() + alarms.report() + schedule.report() + icons.report() + files.report() + storage.report() + bandApps.report() + navigation.report() + watchScreen.report() + qrCodes.report() + bandSettings.report() + health.report() +
             calendar.report() + contacts.report() + sos.report() + cycle.report() + camera.report() + support.report() +
             listOf(
                 "Holiday calendar requests (unanswered on purpose): $holidayAsks",

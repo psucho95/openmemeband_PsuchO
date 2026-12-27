@@ -44,6 +44,9 @@ class FeaturesViewModel(application: Application) : AndroidViewModel(application
     val navigation = hub.navigation.status
 
     fun toggleNavDemo() = hub.navigation.toggleDemo()
+
+    /** Yandex Maps on a hidden screen, shown on the watch. */
+    val watchScreen = hub.watchScreen
     val quickReplies = hub.calls.quickReplies
     val bandSettings = hub.bandSettings.values
     val unsupportedSettings = hub.bandSettings.unsupported

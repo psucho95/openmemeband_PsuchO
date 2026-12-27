@@ -151,6 +151,7 @@ fun NavigationScreen() {
                 },
             )
         }
+        item { WatchScreenCard(viewModel.watchScreen, installed && (version ?: WATCH_SCREEN_APP_VERSION) >= WATCH_SCREEN_APP_VERSION, resume) }
         item {
             RowGroup {
                 row {

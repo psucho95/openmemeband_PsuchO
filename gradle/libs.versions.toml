@@ -13,6 +13,7 @@ bouncycastle = "1.87"
 healthConnect = "1.1.0"
 zip4j = "2.11.6"
 zxing = "3.5.4"
+shizuku = "13.1.5"
 
 [libraries]
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
@@ -36,6 +37,9 @@ health-connect = { group = "androidx.health.connect", name = "connect-client", v
 zip4j = { group = "net.lingala.zip4j", name = "zip4j", version.ref = "zip4j" }
 # QR codes and barcodes: read from pictures, drawn for the band app (Apache 2.0).
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+# Lets the hidden map screen run with the shell's rights (MIT).
+shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
+shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

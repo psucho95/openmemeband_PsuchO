@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Yandex Maps on the watch. -->
+<resources>
+    <string name="screen_title">Яндекс Карты на часах (проба)</string>
+    <string name="screen_no_app">Сначала установите Яндекс Карты или Навигатор.</string>
+    <string name="screen_no_shizuku">Нужно приложение Shizuku: с ним Яндекс работает на невидимом экране размером с часы.</string>
+    <string name="screen_not_running">Shizuku установлен, но не запущен. Запустите его и вернитесь сюда.</string>
+    <string name="screen_not_allowed">Shizuku работает. Разрешите этому приложению им пользоваться.</string>
+    <string name="screen_update_app">Обновите Navigate на часах: в этой версии нет экрана карты.</string>
+    <string name="screen_ready">Всё готово.</string>
+    <string name="screen_starting">Открываю Яндекс на невидимом экране…</string>
+    <string name="screen_running">Яндекс работает на невидимом экране. Если «Навигация» на часах не открылась сама, откройте её.</string>
+    <string name="screen_watching">Часы показывают карту. Чтобы выйти, смахните там «назад».</string>
+    <string name="screen_error">Ошибка: %1$s</string>
+    <string name="screen_open_shizuku">Открыть Shizuku</string>
+    <string name="screen_start">Показать на часах</string>
+    <string name="screen_stop">Остановить</string>
+    <string name="screen_small">Мельче</string>
+    <string name="screen_medium">Средне</string>
+    <string name="screen_large">Крупнее</string>
+    <string name="screen_app_maps">Карты</string>
+    <string name="screen_app_navigator">Навигатор</string>
+    <string name="screen_stats">Кадров: %1$d\nПотеряно: %2$d\nПоследний: %3$.1f КБ\nза %4$.1f с</string>
+</resources>

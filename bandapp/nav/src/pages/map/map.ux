@@ -1,0 +1,168 @@
+<template>
+  <div class="page" @touchstart="onDown" @touchmove="onMove" @touchend="onUp">
+    <image class="pic" show="{{ low !== '' }}" src="{{ low }}" @complete="lowShown" @error="noPicture"></image>
+    <image class="pic" show="{{ up !== '' }}" src="{{ up }}" @complete="upShown" @error="noPicture"></image>
+    <div class="dot" show="{{ dot }}" style="left: {{ dotX }}px; top: {{ dotY }}px;"></div>
+    <text class="title" show="{{ note !== '' && low === '' && up === '' }}">{{ note }}</text>
+    <text class="lost" show="{{ note !== '' && (low !== '' || up !== '') }}">{{ note }}</text>
+  </div>
+</template>
+
+<style>
+.page { width: 432px; height: 514px; background-color: #000000; }
+.pic { position: absolute; left: 0px; top: 0px; width: 432px; height: 514px; object-fit: fill; }
+.dot { position: absolute; width: 44px; height: 44px; border-radius: 22px; background-color: rgba(0, 196, 140, 0.6); }
+.title { position: absolute; left: 36px; top: 200px; width: 360px; height: 120px; font-size: 32px; font-weight: bold; color: #ffffff; text-align: center; lines: 3; }
+.lost { position: absolute; left: 86px; top: 16px; width: 260px; height: 44px; border-radius: 22px; background-color: #000000; font-size: 24px; color: #ff6b6b; text-align: center; lines: 1; }
+</style>
+
+<script>
+// Карта с телефона: он держит Яндекс Карты на невидимом экране размером с этот и шлёт его снимки (mf)
+// по одному, следующий только после ответа ma. Касания уходят обратно (mt, ms).
+// Свайп слева направо занят системой: он возвращает на главный экран.
+import router from '@system.router'
+import file from '@system.file'
+import { G, t, keepOn, quiet, buzz, openLink, alive, decode } from '../../common/shared.js'
+
+const S = { link: null, timer: null, n: 0, parts: [], got: 0, slot: 0, files: [], shown: null, wait: null, down: null, last: null, dotTimer: null, any: false, seenAt: 0, hidden: false }
+const SHOW_MS = 1500 // дольше этого показа не ждём: событие complete может и не прийти
+const SWIPE_PX = 14
+
+export default {
+  private: { low: '', up: '', note: '', dot: false, dotX: 0, dotY: 0 },
+
+  onInit() {
+    Object.assign(S, { n: 0, parts: [], got: 0, slot: 0, files: [], shown: null, wait: null, down: null, last: null, dotTimer: null, any: false, seenAt: Date.now(), hidden: false })
+    this.note = t('mapWait')
+    S.link = openLink(this)
+    this.tell(true)
+    S.timer = setInterval(() => this.tick(), 3000)
+    keepOn(true)
+  },
+
+  onShow() {
+    if (!S.hidden) return
+    S.hidden = false
+    if (S.link) S.link.stop()
+    S.link = openLink(this)
+    S.any = false
+    this.tell(true)
+  },
+  onHide() { S.hidden = true; this.tell(false) },
+
+  onDestroy() {
+    this.tell(false)
+    clearInterval(S.timer)
+    if (S.wait) clearTimeout(S.wait)
+    if (S.dotTimer) clearTimeout(S.dotTimer)
+    if (S.link) S.link.stop()
+    quiet()
+    S.files.forEach((u) => this.drop(u))
+    if (!G.trip) keepOn(false)
+  },
+
+  // f: снимок нужен, даже если на карте ничего не изменилось
+  tell(on) { if (S.link) S.link.send({ t: 'mv', on: on ? 1 : 0, f: on && !S.any ? 1 : 0 }) },
+
+  tick() {
+    alive(S.link)
+    keepOn(true)
+    if (!S.hidden) this.tell(true)
+  },
+
+  online(on) { this.note = on ? (S.any ? '' : t('mapWait')) : t('off') },
+
+  onMsg(m) {
+    if (m.t === 'mf') this.piece(m)
+    else if (m.t === 'map') { if (m.on) this.tell(true); else this.leave() }
+    else if (m.t === 'nav') { if (m.v) buzz(m.v) }
+    else if (m.t === 'end') { if (m.v) buzz(m.v) }
+  },
+
+  leave() { try { router.back() } catch (e) {} },
+
+  piece(m) {
+    if (m.n !== S.n) { S.n = m.n; S.parts = []; S.got = 0; S.at = Date.now() }
+    if (S.parts[m.i]) return
+    // Каждый кусок кратен четырём знакам, поэтому разбирается сам по себе
+    S.parts[m.i] = decode(m.b || '')
+    S.got++
+    if (S.got < m.c) return
+    const size = S.parts.reduce((a, p) => a + p.length, 0)
+    const all = new Uint8Array(size)
+    let at = 0
+    for (let i = 0; i < S.parts.length; i++) { all.set(S.parts[i], at); at += S.parts[i].length }
+    S.parts = []
+    this.write(m.n, all)
+  },
+
+  write(n, all) {
+    const started = Date.now()
+    // Имя каждый раз новое: картинку со старым именем часы берут из кэша
+    const uri = 'internal://files/map_' + started + '.jpg'
+    const no = () => { if (S.link) S.link.send({ t: 'ma', n, ok: 0, w: Date.now() - started }) }
+    try {
+      file.writeArrayBuffer({
+        uri,
+        buffer: all.buffer,
+        success: () => {
+          S.files.push(uri)
+          S.shown = { n, started }
+          if (S.wait) clearTimeout(S.wait)
+          S.wait = setTimeout(() => this.shown(S.slot, true), SHOW_MS)
+          S.slot = 1 - S.slot
+          if (S.slot) this.up = uri; else this.low = uri
+        },
+        fail: no
+      })
+    } catch (e) { no() }
+  },
+
+  lowShown() { this.shown(0, false) },
+  upShown() { this.shown(1, false) },
+
+  // Новая картинка на месте: верхняя закрывает нижнюю сама, а чтобы открыть нижнюю, верхняя убирается
+  shown(slot, late) {
+    const s = S.shown
+    if (!s || (!late && slot !== S.slot)) return
+    S.shown = null
+    if (S.wait) { clearTimeout(S.wait); S.wait = null }
+    if (S.slot === 0) this.up = ''
+    S.any = true
+    if (this.note !== '') this.note = ''
+    if (S.link) S.link.send({ t: 'ma', n: s.n, ok: 1, w: Date.now() - s.started, l: late ? 1 : 0 })
+    while (S.files.length > 2) this.drop(S.files.shift())
+  },
+
+  noPicture() {
+    const s = S.shown
+    if (!s) return
+    S.shown = null
+    if (S.wait) { clearTimeout(S.wait); S.wait = null }
+    if (S.link) S.link.send({ t: 'ma', n: s.n, ok: 0, w: Date.now() - s.started, e: 1 })
+  },
+
+  drop(uri) { try { file.delete({ uri, success: () => {}, fail: () => {} }) } catch (e) {} },
+
+  point(e) {
+    const p = (e && e.touches && e.touches[0]) || (e && e.changedTouches && e.changedTouches[0])
+    return p ? { x: Math.round(p.clientX), y: Math.round(p.clientY) } : null
+  },
+  onDown(e) { const p = this.point(e); S.down = p ? { x: p.x, y: p.y, at: Date.now() } : null; S.last = p },
+  onMove(e) { const p = this.point(e); if (p) S.last = p },
+  onUp(e) {
+    const a = S.down
+    const b = this.point(e) || S.last
+    S.down = null
+    if (!a || !b || !S.any || !S.link) return
+    if (Math.abs(b.x - a.x) < SWIPE_PX && Math.abs(b.y - a.y) < SWIPE_PX) S.link.send({ t: 'mt', x: a.x, y: a.y })
+    else S.link.send({ t: 'ms', x: a.x, y: a.y, x1: b.x, y1: b.y, d: Date.now() - a.at })
+    // Ответ карты придёт со следующим снимком, а точка сразу показывает, что касание принято
+    this.dotX = b.x - 22
+    this.dotY = b.y - 22
+    this.dot = true
+    if (S.dotTimer) clearTimeout(S.dotTimer)
+    S.dotTimer = setTimeout(() => { this.dot = false }, 500)
+  }
+}
+</script>

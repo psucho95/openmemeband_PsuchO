@@ -137,6 +137,9 @@ class MapsNavigation(
     private var liveUpdateLayout = 0
     private var olderLayout = 0
 
+    /** Sees Navigate's messages first: the map page's are for the hidden screen. True when it took one. */
+    @Volatile var onOther: ((JSONObject) -> Boolean)? = null
+
     init {
         link.register(NAV_APP, this)
     }
@@ -414,6 +417,7 @@ class MapsNavigation(
         // Navigate only sends its own state, never the directions back.
         heardAt = System.currentTimeMillis()
         val json = runCatching { JSONObject(payload.decodeToString()) }.getOrNull() ?: return
+        if (onOther?.invoke(json) == true) return
         when (json.optString("t")) {
             "set" -> applyWatchSettings(json)
             "hello" -> {

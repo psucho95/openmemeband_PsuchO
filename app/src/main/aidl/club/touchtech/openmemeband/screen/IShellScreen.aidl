@@ -1,0 +1,19 @@
+package club.touchtech.openmemeband.screen;
+
+/** Runs with the shell's rights through Shizuku: see ShellScreen. */
+interface IShellScreen {
+    // Shizuku calls this one to end the process.
+    void destroy() = 16777114;
+
+    /** Makes the hidden screen and opens the app on it. Null when it worked, else what went wrong. */
+    String start(int width, int height, int dpi, String component) = 1;
+
+    /** The screen as a JPEG of at most maxBytes. Empty when nothing has changed since the last one, unless always is set. */
+    byte[] frame(int maxBytes, boolean always) = 2;
+
+    void tap(int x, int y) = 3;
+
+    void swipe(int x0, int y0, int x1, int y1, int ms) = 4;
+
+    void stop() = 5;
+}

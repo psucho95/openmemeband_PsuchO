@@ -57,7 +57,7 @@ android {
         release {
             // This fork installs next to the official app, whose signature it can't have.
             applicationIdSuffix = ".plus"
-            versionNameSuffix = "-plus6"
+            versionNameSuffix = "-plus7"
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
         }
@@ -79,6 +79,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 
     sourceSets {
@@ -113,6 +114,8 @@ dependencies {
     // Reads the password-protected Mi Fitness export (ZipCrypto or AES). Apache-2.0.
     implementation(libs.zip4j)
     implementation(libs.zxing.core)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
     testImplementation(kotlin("test-junit5"))
     testImplementation(platform(libs.junit.bom))

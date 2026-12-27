@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Yandex Maps on the watch. -->
+<resources>
+    <string name="screen_title">Yandex Maps on the watch (test)</string>
+    <string name="screen_no_app">Install Yandex Maps or Yandex Navigator first.</string>
+    <string name="screen_no_shizuku">Needs the Shizuku app: it lets Yandex run on a hidden screen the size of the watch.</string>
+    <string name="screen_not_running">Shizuku is installed but not running. Start it, then come back.</string>
+    <string name="screen_not_allowed">Shizuku is running. Allow this app to use it.</string>
+    <string name="screen_update_app">Update Navigate on the watch: this version has no map page.</string>
+    <string name="screen_ready">Everything is ready.</string>
+    <string name="screen_starting">Opening Yandex on the hidden screen…</string>
+    <string name="screen_running">Yandex is running on the hidden screen. Open Navigate on the watch if it didn’t open by itself.</string>
+    <string name="screen_watching">The watch is showing the map. Swipe back there to leave it.</string>
+    <string name="screen_error">Error: %1$s</string>
+    <string name="screen_open_shizuku">Open Shizuku</string>
+    <string name="screen_start">Show on the watch</string>
+    <string name="screen_stop">Stop</string>
+    <string name="screen_small">Smaller</string>
+    <string name="screen_medium">Medium</string>
+    <string name="screen_large">Larger</string>
+    <string name="screen_app_maps">Maps</string>
+    <string name="screen_app_navigator">Navigator</string>
+    <string name="screen_stats">Pictures: %1$d\nLost: %2$d\nLast: %3$.1f KB\nin %4$.1f s</string>
+</resources>

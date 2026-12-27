@@ -1,4 +1,4 @@
-// Общее для двух экранов: они делят одно приложение, но каждый собран со своей копией этого файла,
+// Общее для всех экранов: они делят одно приложение, но каждый собран со своей копией этого файла,
 // поэтому состояние лежит в globalThis.
 //
 // Экранов два из-за свайпа «назад»: на Redmi Watch 6 его нельзя перехватить (onBackPress не приходит),
@@ -26,6 +26,9 @@ if (!host[KEY]) {
     imageBad: false, // часы не показывают картинки из памяти: остаются контуры
     inRoute: false, // поверх главного открыт экран маршрута
     inSettings: false, // или настройки
+    inMap: false, // или карта с телефона
+    map: false, // телефон держит карту открытой
+    mapLeft: false, // с карты ушли сами: не открывать её снова
     off: null, // сдвиг времени и 12/24 часа с телефона
     h24: true,
     aliveAt: 0
@@ -38,7 +41,7 @@ const TEXT = {
     wait: 'Жду телефон', waitMore: 'Маршрут из навигатора появится здесь сам',
     off: 'Телефон отключился', offMore: 'Жду, пока связь вернётся',
     idle: 'Готово к маршруту', idleMore: 'Запустите его в навигаторе на телефоне: экран откроется сам',
-    trip: 'Маршрут идёт', toRoute: 'К маршруту', demo: 'Показать демо', settings: 'Настройки', done: 'Готово',
+    trip: 'Маршрут идёт', map: 'Карта Яндекса', mapWait: 'Открываю карту на телефоне', toRoute: 'К маршруту', demo: 'Показать демо', settings: 'Настройки', done: 'Готово',
     then: 'затем', end: 'Маршрут завершён', now: 'Сейчас',
     setKeep: 'Не гасить экран в пути', setBack: 'Возвращаться к маршруту', setNow: '«Сейчас» у поворота',
     setEarly: 'Раннее предупреждение', setLang: 'Язык', langName: 'Русский',
@@ -49,7 +52,7 @@ const TEXT = {
     wait: 'Waiting for the phone', waitMore: 'Directions will show here by themselves',
     off: 'Phone disconnected', offMore: 'Waiting for it to come back',
     idle: 'Ready to go', idleMore: 'Start directions on the phone: this screen opens by itself',
-    trip: 'On the way', toRoute: 'Directions', demo: 'Show a demo', settings: 'Settings', done: 'Done',
+    trip: 'On the way', map: 'Yandex map', mapWait: 'Opening the map on the phone', toRoute: 'Directions', demo: 'Show a demo', settings: 'Settings', done: 'Done',
     then: 'then', end: 'You have arrived', now: 'Now',
     setKeep: 'Keep the screen on', setBack: 'Return to directions', setNow: '"Now" at the turn',
     setEarly: 'Warn earlier at speed', setLang: 'Language', langName: 'English',
@@ -125,17 +128,17 @@ function remember(m) {
 }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-function bytes(s) {
-  const out = new Uint8Array(Math.floor(s.length * 3 / 4) - (s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0))
+const CODE = new Uint8Array(128)
+for (let i = 0; i < 64; i++) CODE[B64.charCodeAt(i)] = i
+export function decode(s) {
+  const end = s.charAt(s.length - 2) === '=' ? 2 : s.charAt(s.length - 1) === '=' ? 1 : 0
+  const out = new Uint8Array(Math.floor(s.length / 4) * 3 - end)
   let n = 0
-  let bits = 0
-  let acc = 0
-  for (let i = 0; i < s.length && n < out.length; i++) {
-    const v = B64.indexOf(s.charAt(i))
-    if (v < 0) continue
-    acc = ((acc << 6) | v) & 0xffffff
-    bits += 6
-    if (bits >= 8) { bits -= 8; out[n++] = (acc >> bits) & 255 }
+  for (let i = 0; i + 3 < s.length; i += 4) {
+    const v = (CODE[s.charCodeAt(i)] << 18) | (CODE[s.charCodeAt(i + 1)] << 12) | (CODE[s.charCodeAt(i + 2)] << 6) | CODE[s.charCodeAt(i + 3)]
+    out[n++] = v >> 16
+    if (n < out.length) out[n++] = (v >> 8) & 255
+    if (n < out.length) out[n++] = v & 255
   }
   return out
 }
@@ -148,7 +151,7 @@ export function savePicture(m, done) {
   try {
     file.writeArrayBuffer({
       uri,
-      buffer: bytes(m.b).buffer,
+      buffer: decode(m.b).buffer,
       success: () => { G.files[id] = uri; done() },
       fail: () => { G.imageBad = true }
     })
@@ -207,6 +210,9 @@ export function arrival(parts) {
   }).join(' ')).join(' · ')
 }
 
+// Поверх главного экрана открыт другой
+export function covered() { return G.inRoute || G.inSettings || G.inMap }
+
 // Связь держит тот экран, который виден: появившись, он забирает её и просит текущий шаг (hello)
 export function openLink(page) {
   return createLink(interconnect, {
@@ -221,6 +227,10 @@ export function openLink(page) {
       } else {
         if (m.t === 'nav') { G.trip = m; remember(m) }
         else if (m.t === 'idle' || m.t === 'end') G.trip = null
+        else if (m.t === 'map') {
+          if (m.on && !G.map) G.mapLeft = false
+          G.map = !!m.on
+        }
         page.onMsg(m)
       }
     }
