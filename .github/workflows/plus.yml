@@ -1,0 +1,56 @@
+name: Plus build
+
+# Personal build of this fork: more map apps, Navigate for the Redmi Watch 6. No keys here: the APK is
+# left unsigned on the plus-output branch, together with the build log, and is signed elsewhere.
+on:
+  push:
+    branches: [more-maps-rw6]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plus-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          node: "true"
+
+      - uses: ./.github/actions/band-apps
+
+      # Navigate signed with this fork's own key, so later versions install over it.
+      - run: cp bandapp/nav/prebuilt/omb-nav.rpk app/build/generated/bandapps/bandapps/omb-nav.rpk
+
+      - name: Test and build
+        env:
+          OMB_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          mkdir -p out
+          set -o pipefail
+          ./gradlew --no-configuration-cache --continue :protocol:test :app:assembleRelease -x :app:lintVitalRelease 2>&1 | tee out/build.log
+
+      - name: Hand over the result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/*.apk out/ 2>/dev/null || true
+          cp -r protocol/build/reports/tests/test out/tests 2>/dev/null || true
+          echo "$GITHUB_SHA" > out/commit.txt
+          cd out
+          git init -q -b plus-output
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Build of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" plus-output

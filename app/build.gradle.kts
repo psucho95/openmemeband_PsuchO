@@ -55,6 +55,9 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            // This fork installs next to the official app, whose signature it can't have.
+            applicationIdSuffix = ".plus"
+            versionNameSuffix = "-plus1"
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
         }

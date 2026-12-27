@@ -65,6 +65,8 @@ public object NavigationVibration {
         isInstruction: Boolean = true,
     ): NavCue {
         if (isInstruction && isArrivalText(instruction)) return NavCue.ARRIVAL
+        // Yandex's "Почти на месте" comes with a flag, which isn't a turn, up to 300 m before the end.
+        if (isInstruction && NavNotice.isApproach(instruction)) return NavCue.STRAIGHT
         iconGrid?.let(::classifyIconGrid)?.let { return it }
         if (isInstruction) classifyText(instruction)?.let { return it }
         return NavCue.STRAIGHT
@@ -99,6 +101,7 @@ public object NavigationVibration {
         if (action.isEmpty()) return null
 
         if (UTURN_REGEX.containsMatchIn(action)) return NavCue.UTURN
+        classifyRussian(clause)?.let { return it }
 
         val leftMatch = LEFT_REGEX.find(action)
         val rightMatch = RIGHT_REGEX.find(action)
@@ -216,16 +219,25 @@ public object NavigationVibration {
         val value = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return false
         if (value < 0.0) return false
         return when (m.groupValues[2].lowercase().trimEnd('.')) {
-            "m" -> value <= 50.0
-            "ft" -> value <= 150.0
+            "m", "м" -> value <= 50.0
+            "ft", "фт", "фут", "футов" -> value <= 150.0
             "yd", "yds" -> value <= 50.0
-            "km" -> value <= 0.05
+            "km", "км" -> value <= 0.05
             else -> false
         }
     }
 
     internal fun normalizeInstruction(instruction: String): String =
         instruction.lowercase().replace('\u00a0', ' ').replace(WHITESPACE, " ").trim()
+
+    /** The first direction word wins: "Поверните налево на улицу Правды". */
+    private fun classifyRussian(clause: String): NavCue? = when (RUSSIAN_REGEX.find(clause)?.value) {
+        null -> null
+        "налево", "левее" -> NavCue.LEFT
+        "направо", "правее" -> NavCue.RIGHT
+        "прямо" -> NavCue.STRAIGHT
+        else -> NavCue.UTURN
+    }
 
     private fun firstClause(instruction: String): String =
         normalizeInstruction(instruction).split(THEN_SPLIT, limit = 2)[0].trim()
@@ -472,7 +484,7 @@ public object NavigationVibration {
 
     /** Matches explicit Google Maps arrival phrases; avoids bare street/place nouns like "Arrive St". */
     private val ARRIVAL_REGEX = Regex(
-        """(?:^(?:your\s+destination\b|you\s+have\s+(?:arrived|reached)\b|arriv(?:e|ed|ing)\s+(?:at|on)\b|ihr\s+ziel\b|votre\s+destination\b|vous\s+êtes\s+arrivé|(?:tu|el)\s+destino\b|has\s+llegado\b|la\s+(?:tua\s+)?destinazione\s+(?:è|si\s+trova)\b|sei\s+arrivato\b|(?:je|uw)\s+bestemming\b|(?:seu|o)\s+destino\b|você\s+chegou\b)|\b(?:destination\s+(?:is|will\s+be|se\s+trouve|est)|ziel\s+(?:erreicht|befindet\s+sich|liegt)|destino\s+(?:está|se\s+encuentra|fica)|bestemming\s+(?:is|bevindt\s+zich|ligt|bereikt)|reach(?:ed)?\s+(?:your\s+)?destination)\b)""",
+        """(?:^(?:your\s+destination\b|you\s+have\s+(?:arrived|reached)\b|arriv(?:e|ed|ing)\s+(?:at|on)\b|ihr\s+ziel\b|votre\s+destination\b|vous\s+êtes\s+arrivé|(?:tu|el)\s+destino\b|has\s+llegado\b|la\s+(?:tua\s+)?destinazione\s+(?:è|si\s+trova)\b|sei\s+arrivato\b|(?:je|uw)\s+bestemming\b|(?:seu|o)\s+destino\b|você\s+chegou\b|вы\s+(?:на\s+месте|приехали|прибыли|у\s+цели))|\b(?:destination\s+(?:is|will\s+be|se\s+trouve|est)|ziel\s+(?:erreicht|befindet\s+sich|liegt)|destino\s+(?:está|se\s+encuentra|fica)|bestemming\s+(?:is|bevindt\s+zich|ligt|bereikt)|reach(?:ed)?\s+(?:your\s+)?destination)\b)""",
     )
 
     /** Matches explicit U-turn maneuver phrases; avoids bare street words like "Av. Retorno" or "Richtung Wenden". */
@@ -495,7 +507,9 @@ public object NavigationVibration {
         """(?:^(?:continue|go|head|keep|stay)\s+straight\b|\bstraight\s+(?:ahead|on)\b|^straight$|\bgeradeaus\b|\btout\s+droit\b|\btodo\s+recto\b|\bsempre\s+dritto\b|\brechtdoor\b|\bem\s+frente\b)""",
     )
 
-    private val DISTANCE_REGEX = Regex("""^(\d+(?:[.,]\d+)?)\s*([a-zA-Z]+\.?)$""")
+    private val RUSSIAN_REGEX = Regex("""(?<!\p{L})(?:налево|левее|направо|правее|прямо|развернитесь|разворот)(?!\p{L})""")
+
+    private val DISTANCE_REGEX = Regex("""^(\d+(?:[.,]\d+)?)\s*(\p{L}+\.?)$""")
 }
 
 /**

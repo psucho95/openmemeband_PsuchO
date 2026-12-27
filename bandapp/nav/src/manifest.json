@@ -1,25 +1,38 @@
 {
   "package": "club.touchtech.openmemeband.nav",
-  "name": "Navigate",
-  "versionName": "0.9.0",
-  "versionCode": 14,
+  "name": "Навигация",
+  "versionName": "0.9.0-rw6.1",
+  "versionCode": 1001,
+  "minPlatformVersion": 1000,
   "minAPILevel": 1,
-  "icon": "/common/icon-128.png",
-  "deviceTypeList": ["watch"],
+  "icon": "/common/logo.png",
+  "deviceTypeList": [
+    "watch"
+  ],
   "features": [
-    { "name": "system.router" },
-    { "name": "system.interconnect" },
-    { "name": "system.brightness" },
-    { "name": "system.device" },
-    { "name": "system.vibrator" }
+    {
+      "name": "system.interconnect"
+    },
+    {
+      "name": "system.brightness"
+    },
+    {
+      "name": "system.vibrator"
+    },
+    {
+      "name": "system.app"
+    }
   ],
   "config": {
-    "designWidth": 212
+    "designWidth": 432,
+    "logLevel": "error"
   },
   "router": {
     "entry": "pages/index",
     "pages": {
-      "pages/index": { "component": "index" }
+      "pages/index": {
+        "component": "index"
+      }
     }
   },
   "display": {

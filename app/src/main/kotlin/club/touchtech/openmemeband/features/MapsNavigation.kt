@@ -5,10 +5,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.service.notification.StatusBarNotification
 import club.touchtech.openmemeband.data.BandConnection
 import club.touchtech.openmemeband.diagnostics.LogBook
 import club.touchtech.openmemeband.protocol.features.NavCue
+import club.touchtech.openmemeband.protocol.features.NavNotice
 import club.touchtech.openmemeband.protocol.features.NavigationVibrationTracker
 import club.touchtech.openmemeband.protocol.features.Vibration
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +24,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Turn-by-turn directions on the band: Google Maps' navigation notification, sent to our
+ * Turn-by-turn directions on the band: the navigation notification of Google Maps, or of another
+ * map app ([MoreMaps]: Yandex, 2GIS, MAPS.ME and its relatives), sent to our
  * Navigate band app, which keeps the screen on while directions run.
  *
  * Maps has two layouts (bandapp/README.md):
@@ -73,6 +76,10 @@ class MapsNavigation(
     private var pending: Job? = null
     private var dirty = false
     private var lastSentAt = 0L
+    private var lastUpdateAt = 0L
+
+    /** The longest distance to the destination seen this trip, for apps that don't give the progress. */
+    private var metresAtStart = -1.0
     private var lastSentJson: String? = null
     private val vibrationTracker = NavigationVibrationTracker()
 
@@ -93,6 +100,7 @@ class MapsNavigation(
 
     /** True if this was a Maps navigation notification (handled here, not forwarded). */
     fun onPosted(sbn: StatusBarNotification): Boolean {
+        if (MoreMaps.handles(sbn.packageName)) return onOtherMap(sbn)
         if (sbn.packageName != MAPS) return false
         val n = sbn.notification
         val e = n.extras
@@ -121,11 +129,43 @@ class MapsNavigation(
 
         val ic = runCatching { renderIcon(n) }.onFailure { LogBook.w("Navigation icon failed", it) }.getOrNull()
         val trafficData = runCatching { traffic(e) }.getOrNull()
+        return onStep(sbn, Step(parsed.first, parsed.second, parsed.third, progress, null, trafficData, isInstruction), ic)
+    }
+
+    /** Yandex, 2GIS, MAPS.ME and others ([MoreMaps]). True if it was a navigation notification. */
+    private fun onOtherMap(sbn: StatusBarNotification): Boolean {
+        if (!sbn.isOngoing) return false
+        val reading = MoreMaps.read(context, sbn)
+        logLayout(sbn)
+        val isNav = reading != null || sbn.notification.category == Notification.CATEGORY_NAVIGATION
+        if (!isNav) return false
+        if (reading == null || !settings().navOn) return true
+        val notice = reading.notice
+        val ic = reading.arrow?.let { d -> runCatching { renderIcon(d) }.onFailure { LogBook.w("Navigation icon failed", it) }.getOrNull() }
+        val approach = NavNotice.isApproach(notice.instruction)
+        val left = if (approach) NavNotice.metres(notice.distance) else notice.metresLeft
+        val progress = synchronized(lock) {
+            if (navKey == null) metresAtStart = -1.0
+            if (left > metresAtStart) metresAtStart = left
+            NavNotice.progress(metresAtStart, left)
+        }
+        return onStep(sbn, Step(notice.distance, notice.instruction, notice.arrival, progress, null), ic)
+    }
+
+    /** Takes over a parsed step: shows it on the phone card and sends it to the band. */
+    private fun onStep(sbn: StatusBarNotification, read: Step, ic: Icon?): Boolean {
+        val n = sbn.notification
+        val e = n.extras
+        val now = System.currentTimeMillis()
         val installed = bandApp() != null
         val shouldOpen: Boolean
         synchronized(lock) {
+            // Two apps navigating at once: the first one keeps the band until it goes quiet.
+            if (navKey != null && navKey != sbn.key && now - lastUpdateAt < OTHER_APP_QUIET_MS) return true
+            if (navKey != null && navKey != sbn.key) navKey = null
+            lastUpdateAt = now
             if (ic != null) icon = ic
-            val next = Step(parsed.first, parsed.second, parsed.third, progress, ic?.key ?: icon?.key, trafficData, isInstruction)
+            val next = read.copy(iconKey = ic?.key ?: icon?.key)
             updates++
             val starting = navKey == null
             if (starting) logProgressBar(e, n.actions?.size ?: 0)
@@ -158,7 +198,7 @@ class MapsNavigation(
     }
 
     fun onRemoved(sbn: StatusBarNotification) {
-        if (sbn.packageName != MAPS) return
+        if (sbn.packageName != MAPS && !MoreMaps.handles(sbn.packageName)) return
         val installed = bandApp() != null
         synchronized(lock) {
             if (sbn.key != navKey) return
@@ -359,8 +399,18 @@ class MapsNavigation(
      */
     private fun renderIcon(n: Notification): Icon? {
         val drawable = n.getLargeIcon()?.loadDrawable(context) ?: return null
+        return renderIcon(drawable)
+    }
+
+    /** [drawable] centred in the square, keeping its shape: Yandex's arrows are taller than wide. */
+    private fun renderIcon(drawable: Drawable): Icon {
         val bmp = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
-        drawable.setBounds(0, 0, ICON_PX, ICON_PX)
+        val iw = drawable.intrinsicWidth.takeIf { it > 0 } ?: 1
+        val ih = drawable.intrinsicHeight.takeIf { it > 0 } ?: 1
+        val side = maxOf(iw, ih)
+        val w = ICON_PX * iw / side
+        val h = ICON_PX * ih / side
+        drawable.setBounds((ICON_PX - w) / 2, (ICON_PX - h) / 2, (ICON_PX + w) / 2, (ICON_PX + h) / 2)
         drawable.draw(Canvas(bmp))
         val px = IntArray(ICON_PX * ICON_PX)
         bmp.getPixels(px, 0, ICON_PX, 0, 0, ICON_PX, ICON_PX)
@@ -481,8 +531,11 @@ class MapsNavigation(
         /** Notification.EXTRA_SHORT_CRITICAL_TEXT (API 36): the status-bar chip text. */
         private const val EXTRA_CHIP = "android.shortCriticalText"
         private const val MIN_GAP_MS = 1_500L
+
+        /** How long an app must be silent before another one's directions may take the band over. */
+        private const val OTHER_APP_QUIET_MS = 30_000L
         private const val ICON_PX = 96
         private const val GRID = 32
-        private val LEADING_DISTANCE = Regex("""^\s*\d+(?:[.,]\d+)?\s*(?:m|km|ft|mi|yd)\b\s*[·,\-–]?""", RegexOption.IGNORE_CASE)
+        private val LEADING_DISTANCE = Regex("""^\s*\d+(?:[.,]\d+)?\s*(?:m|km|ft|mi|yd|м|км)(?!\p{L})\s*[·,\-–]?""", RegexOption.IGNORE_CASE)
     }
 }

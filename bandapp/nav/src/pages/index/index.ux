@@ -1,620 +1,198 @@
 <template>
-  <!-- Halo design. -->
-  <div class="page" style="height: {{ 520 + dy }}px;">
-    <!-- The time, in the narrow top of the pill. -->
+  <div class="page">
     <text class="clock">{{ clock }}</text>
-    <div class="column">
-      <!-- Directions: the arrow on a round plate that lights up close to the turn. -->
-      <div if="{{ state === 'step' }}" class="plate" style="background-color: {{ close ? accent : plateColor }};">
-        <div class="grid">
-          <div for="{{ row in rows }}" class="gridRow">
-            <div for="{{ run in row }}" class="cell" style="width: {{ run.w }}px; background-color: {{ run.on ? (close ? '#000000' : '#ffffff') : (close ? accent : plateColor) }};"></div>
-          </div>
-        </div>
-      </div>
-      <div elif="{{ state === 'idle' }}" class="plate" style="background-color: {{ plateColor }};">
-        <image class="icon" src="/common/status/pin.png"></image>
-      </div>
-      <div elif="{{ state === 'arrived' }}" class="plate" style="background-color: {{ accent }};">
-        <image class="icon" src="/common/status/flag.png"></image>
-      </div>
-      <div elif="{{ state === 'off' }}" class="ring">
-        <image class="icon" src="/common/status/phone-off.png"></image>
-      </div>
-      <div else class="ring">
-        <image class="icon" src="/common/status/phone.png"></image>
-      </div>
 
-      <div if="{{ state === 'step' && distValue }}" class="{{ close ? 'distRowClose' : 'distRow' }}">
-        <text class="{{ close ? 'distValueClose' : 'distValue' }}">{{ distValue }}</text>
-        <text class="{{ close ? 'distUnitClose' : 'distUnit' }}">{{ distUnit }}</text>
-      </div>
-      <text if="{{ state === 'step' }}" class="{{ instrClass }}">{{ instr }}</text>
-
-      <text if="{{ state === 'arrived' }}" class="arrivedTitle">Arrived</text>
-      <text if="{{ state === 'arrived' }}" class="arrivedDetail">Navigation ended</text>
-
-      <text if="{{ state === 'waiting' }}" class="statusTitle">Waiting for the phone…</text>
-      <text if="{{ state === 'waiting' }}" class="statusDetail">Keep OpenMemeBand open on your phone</text>
-      <text if="{{ state === 'idle' }}" class="statusTitle">Start directions in Google Maps</text>
-      <text if="{{ state === 'idle' }}" class="statusDetail">Turns will show here</text>
-      <text if="{{ state === 'off' }}" class="statusTitle">Phone disconnected</text>
-      <text if="{{ state === 'off' }}" class="statusDetailTight">Reconnecting…</text>
-      <text if="{{ state === 'off' && lastInstr }}" class="lastLabel">LAST STEP</text>
-      <text if="{{ state === 'off' && lastInstr }}" class="lastInstr">{{ lastInstr }}</text>
+    <div class="arrow" show="{{ state === 'step' }}">
+      <div for="{{ r in rects }}" class="px" style="left: {{ r.x }}px; top: {{ r.y }}px; width: {{ r.w }}px; height: {{ r.h }}px; background-color: {{ color }};"></div>
     </div>
 
-    <!-- 15-dot progress arc in the bottom end of the pill. What sits there moves down by dy on a
-         taller capsule (bandapp/shared/screen.js). -->
-    <div for="{{ dot in dots }}" class="dot" style="left: {{ dot.l }}px; top: {{ dot.t }}px; background-color: {{ dot.c }};"></div>
+    <text class="dist" show="{{ state === 'step' }}" style="color: {{ color }};">{{ dist }}</text>
+    <text class="{{ long ? 'instrLong' : 'instr' }}" show="{{ state === 'step' }}">{{ instr }}</text>
 
-    <text if="{{ state === 'step' || state === 'off' }}" class="{{ state === 'off' ? 'arrivalDim' : 'arrival' }}" style="top: {{ 430 + dy }}px;">{{ arrival }}</text>
-    <text if="{{ state === 'waiting' }}" class="appLabel" style="top: {{ 432 + dy }}px;">NAVIGATE</text>
-    <div if="{{ state === 'idle' }}" class="connected" style="top: {{ 430 + dy }}px;">
-      <div class="connectedDot"></div>
-      <text class="connectedLabel">Connected</text>
+    <text class="title" show="{{ state !== 'step' }}">{{ title }}</text>
+    <text class="detail" show="{{ state !== 'step' }}">{{ detail }}</text>
+
+    <div class="track" show="{{ state === 'step' && fill >= 0 }}">
+      <div class="fill" style="width: {{ fill < 0 ? 0 : fill }}px;"></div>
     </div>
-    <text if="{{ state === 'arrived' }}" class="closing" style="top: {{ 431 + dy }}px;">Closing shortly</text>
+    <text class="{{ stale ? 'etaStale' : 'eta' }}" show="{{ state === 'step' }}">{{ stale ? 'Телефон отключился' : eta }}</text>
   </div>
 </template>
 
 <style>
-.page {
-  width: 212px;
-  height: 520px;
-  background-color: #000000;
-}
-.column {
-  position: absolute;
-  left: 0px;
-  top: 0px;
-  width: 212px;
-  flex-direction: column;
-  align-items: center;
-  padding: 36px 14px 0px 14px;
-}
-.clock {
-  position: absolute;
-  left: 0px;
-  top: 8px;
-  width: 212px;
-  height: 24px;
-  font-size: 18px;
-  font-weight: bold;
-  color: #d6d6d6;
-  text-align: center;
-}
-.plate {
-  width: 180px;
-  height: 180px;
-  border-radius: 90px;
-  justify-content: center;
-  align-items: center;
-}
-.ring {
-  width: 180px;
-  height: 180px;
-  border-radius: 90px;
-  border-width: 3px;
-  border-color: #2a2a2a;
-  justify-content: center;
-  align-items: center;
-}
-.icon {
-  width: 64px;
-  height: 64px;
-}
-.grid {
-  flex-direction: column;
-  width: 128px;
-  height: 128px;
-}
-.gridRow {
-  flex-direction: row;
-  height: 4px;
-}
-.cell {
-  height: 4px;
-}
-.distRow {
-  height: 60px;
-  margin-top: 14px;
-  flex-direction: row;
-  justify-content: center;
-  align-items: flex-end;
-}
-.distRowClose {
-  height: 68px;
-  margin-top: 10px;
-  flex-direction: row;
-  justify-content: center;
-  align-items: flex-end;
-}
-.distValue {
-  font-size: 56px;
-  font-weight: bold;
-  color: #ffffff;
-}
-.distUnit {
-  font-size: 24px;
-  font-weight: bold;
-  color: #8c8c8c;
-  margin-left: 4px;
-  margin-bottom: 8px;
-}
-.distValueClose {
-  font-size: 64px;
-  font-weight: bold;
-  color: #3ee08f;
-}
-.distUnitClose {
-  font-size: 28px;
-  font-weight: bold;
-  color: #3ee08f;
-  margin-left: 4px;
-  margin-bottom: 9px;
-}
-.instr {
-  width: 184px;
-  margin-top: 6px;
-  font-size: 20px;
-  color: #d6d6d6;
-  text-align: center;
-  lines: 3;
-  text-overflow: ellipsis;
-}
-.instrLong {
-  width: 184px;
-  margin-top: 6px;
-  font-size: 18px;
-  color: #d6d6d6;
-  text-align: center;
-  lines: 4;
-  text-overflow: ellipsis;
-}
-.instrShort {
-  width: 184px;
-  margin-top: 6px;
-  font-size: 26px;
-  font-weight: bold;
-  color: #ffffff;
-  text-align: center;
-  lines: 2;
-  text-overflow: ellipsis;
-}
-.instrNoDist {
-  width: 184px;
-  margin-top: 20px;
-  font-size: 24px;
-  font-weight: bold;
-  color: #ffffff;
-  text-align: center;
-  lines: 4;
-  text-overflow: ellipsis;
-}
-.statusTitle {
-  width: 184px;
-  margin-top: 24px;
-  font-size: 22px;
-  font-weight: bold;
-  color: #ffffff;
-  text-align: center;
-}
-.statusDetail {
-  width: 184px;
-  margin-top: 8px;
-  font-size: 16px;
-  color: #8c8c8c;
-  text-align: center;
-}
-.statusDetailTight {
-  width: 184px;
-  margin-top: 6px;
-  font-size: 16px;
-  color: #8c8c8c;
-  text-align: center;
-}
-.lastLabel {
-  width: 184px;
-  margin-top: 18px;
-  font-size: 12px;
-  font-weight: bold;
-  color: #8c8c8c;
-  text-align: center;
-}
-.lastInstr {
-  width: 184px;
-  margin-top: 4px;
-  font-size: 16px;
-  color: #8c8c8c;
-  text-align: center;
-  lines: 3;
-  text-overflow: ellipsis;
-}
-.arrivedTitle {
-  width: 184px;
-  margin-top: 22px;
-  font-size: 38px;
-  font-weight: bold;
-  color: #ffffff;
-  text-align: center;
-}
-.arrivedDetail {
-  width: 184px;
-  margin-top: 6px;
-  font-size: 18px;
-  color: #8c8c8c;
-  text-align: center;
-}
-.dot {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 4px;
-}
-.arrival {
-  position: absolute;
-  left: 0px;
-  width: 212px;
-  font-size: 18px;
-  font-weight: bold;
-  color: #3ee08f;
-  text-align: center;
-}
-.arrivalDim {
-  position: absolute;
-  left: 0px;
-  width: 212px;
-  font-size: 18px;
-  font-weight: bold;
-  color: #8c8c8c;
-  text-align: center;
-}
-.appLabel {
-  position: absolute;
-  left: 0px;
-  width: 212px;
-  font-size: 14px;
-  font-weight: bold;
-  color: #8c8c8c;
-  text-align: center;
-}
-.connected {
-  position: absolute;
-  left: 0px;
-  width: 212px;
-  height: 22px;
-  flex-direction: row;
-  justify-content: center;
-  align-items: center;
-}
-.connectedDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 4px;
-  background-color: #3ee08f;
-  margin-right: 8px;
-}
-.connectedLabel {
-  font-size: 16px;
-  color: #8c8c8c;
-}
-.closing {
-  position: absolute;
-  left: 0px;
-  width: 212px;
-  font-size: 16px;
-  color: #8c8c8c;
-  text-align: center;
-}
+.page { width: 432px; height: 514px; background-color: #000000; }
+.clock { position: absolute; left: 116px; top: 14px; width: 200px; height: 36px; font-size: 28px; color: #9aa7b0; text-align: center; }
+.arrow { position: absolute; left: 120px; top: 60px; width: 192px; height: 192px; }
+.px { position: absolute; }
+.dist { position: absolute; left: 16px; top: 262px; width: 400px; height: 84px; font-size: 68px; font-weight: bold; text-align: center; lines: 1; }
+.instr { position: absolute; left: 26px; top: 348px; width: 380px; height: 84px; font-size: 32px; color: #ffffff; text-align: center; lines: 2; text-overflow: ellipsis; }
+.instrLong { position: absolute; left: 26px; top: 342px; width: 380px; height: 98px; font-size: 26px; color: #ffffff; text-align: center; lines: 3; text-overflow: ellipsis; }
+.track { position: absolute; left: 66px; top: 446px; width: 300px; height: 8px; border-radius: 4px; background-color: #26303a; }
+.fill { height: 8px; border-radius: 4px; background-color: #00c48c; }
+.eta { position: absolute; left: 56px; top: 460px; width: 320px; height: 34px; font-size: 24px; color: #9aa7b0; text-align: center; lines: 1; }
+.etaStale { position: absolute; left: 56px; top: 460px; width: 320px; height: 34px; font-size: 24px; color: #ff6b6b; text-align: center; lines: 1; }
+.title { position: absolute; left: 26px; top: 170px; width: 380px; height: 90px; font-size: 36px; font-weight: bold; color: #ffffff; text-align: center; lines: 2; }
+.detail { position: absolute; left: 36px; top: 268px; width: 360px; height: 140px; font-size: 26px; color: #9aa7b0; text-align: center; lines: 4; }
 </style>
 
 <script>
+// Экран навигации OpenMemeBand для Redmi Watch 6 (432x514). Сообщения те же, что у её Navigate 0.9.0
+// (bandapp/README.md).
+import interconnect from '@system.interconnect'
+import brightness from '@system.brightness'
+import vibrator from '@system.vibrator'
+import app from '@system.app'
 import { createLink } from '../../../../shared/link.js'
-import { DESIGN_H, readPageHeight } from '../../../../shared/screen.js'
 
-let interconnect = null
-let brightness = null
-let vibrator = null
-try { interconnect = require('@system.interconnect') } catch (e) {}
-try { brightness = require('@system.brightness') } catch (e) {}
-try { vibrator = require('@system.vibrator') } catch (e) {}
-let device = null
-try { device = require('@system.device') } catch (e) {}
-
-// Halo palette (design tokens band/* and halo/*).
-const ACCENT = '#3ee08f'
-const PLATE = '#1a1a1a'
-const TRACK = '#2a2a2a'
-const DIMMED = '#5c5c5c'
-
-// The arrow comes as 32 rows of 8 hex digits (a 1-bit 32 x 32 picture) and is drawn with plain
-// blocks: loading a picture sent from the phone froze the band (0.1.0).
-const CELL = 4
+// Стрелка: 32 строки по 8 шестнадцатеричных цифр, клетка 6 px
 const SIZE = 32
-const CLOSE_AFTER_END_MS = 8000
-const CLOCK_EVERY_MS = 5000
-
-// Where the 15 progress dots sit along the bottom end of the pill, on a Band 10 (520 px high).
-const DOTS = [[18, 410], [20, 429], [26, 446], [36, 462], [50, 476], [66, 486], [83, 492], [102, 494],
-  [121, 492], [138, 486], [154, 476], [168, 462], [178, 446], [184, 429], [186, 410]]
-
-// How much taller the page is than a Band 10's (bandapp/shared/screen.js): the bottom end of
-// the pill, and all that sits in it, is that much lower.
-let dy = 0
-
-// Fallback vibration patterns via @system.vibrator for bands without confirmed 2/59 support.
-// Matches Google Maps' long/short haptic convention (r: — • •, l: • • —, u: — • —, s: —, a: — — —).
-// Spaced past Vela's ~1000 ms 'long' duration so consecutive pulses never merge into one buzz.
-const VIB_PATTERNS = {
-  l: [{ m: 'short', d: 0 }, { m: 'short', d: 260 }, { m: 'long', d: 520 }],
-  r: [{ m: 'long', d: 0 }, { m: 'short', d: 1150 }, { m: 'short', d: 1410 }],
-  u: [{ m: 'long', d: 0 }, { m: 'short', d: 1150 }, { m: 'long', d: 1410 }],
-  s: [{ m: 'long', d: 0 }],
-  a: [{ m: 'long', d: 0 }, { m: 'long', d: 1200 }, { m: 'long', d: 2400 }]
-}
-let link = null
-let lastKey = null
-let screenKept = false
-let closeTimer = null
-let vibTimers = []
-let activeVibCode = ''
-let progress = -1
-
-function clearVibration() {
-  for (let i = 0; i < vibTimers.length; i++) clearTimeout(vibTimers[i])
-  vibTimers = []
-  activeVibCode = ''
-}
-
-function playVibration(code) {
-  if (!vibrator) return
-  const seq = VIB_PATTERNS[code]
-  if (!seq) return
-  clearVibration()
-  activeVibCode = code
-  for (let i = 0; i < seq.length; i++) {
-    const step = seq[i]
-    const isLast = i === seq.length - 1
-    if (step.d === 0) {
-      try { vibrator.vibrate({ mode: step.m }) } catch (err) {}
-      if (isLast) activeVibCode = ''
-    } else {
-      vibTimers.push(setTimeout(() => {
-        try { vibrator.vibrate({ mode: step.m }) } catch (err) {}
-        if (isLast) activeVibCode = ''
-      }, step.d))
-    }
-  }
-}
-let traffic = null // 15 colours from the phone ('tc'), '' where traffic is normal
-let clockTimer = null
-// From the phone ('clock'): its UTC offset and 12/24-hour setting. Until then, the band's own zone.
-let offsetMin = null
-let h24 = true
-
-// "14:05", or "2:05" in 12-hour time.
-function clockText() {
-  const now = new Date()
-  let h, m
-  if (offsetMin === null) {
-    h = now.getHours()
-    m = now.getMinutes()
-  } else {
-    const local = new Date(now.getTime() + offsetMin * 60000)
-    h = local.getUTCHours()
-    m = local.getUTCMinutes()
-  }
-  if (!h24) h = h % 12 === 0 ? 12 : h % 12
-  return (h24 && h < 10 ? '0' + h : String(h)) + ':' + (m < 10 ? '0' + m : String(m))
-}
-
-function gridRuns(g) {
-  const rows = []
-  const digits = SIZE / 4
-  for (let r = 0; r * digits + digits <= g.length; r++) {
-    const hex = g.substr(r * digits, digits)
-    const runs = []
-    let prev = -1
-    for (let x = 0; x < SIZE; x++) {
-      const nibble = parseInt(hex[x >> 2], 16)
-      const on = (nibble >> (3 - (x & 3))) & 1
-      if (on === prev) runs[runs.length - 1].w += CELL
-      else runs.push({ w: CELL, on: on === 1 })
-      prev = on
-    }
-    rows.push(runs)
-  }
-  return rows
-}
-
-// Dots take the traffic colour Maps gives that part of the trip (yellow, red), if any: the ones
-// still ahead, and the one you're on. The rest of the way behind stays lit.
-function dotsFor(lit, litColour) {
-  const tint = (i) => traffic && traffic[i]
-  return DOTS.map((p, i) => ({
-    l: p[0],
-    t: p[1] + dy,
-    c: i < lit - 1 ? litColour : i === lit - 1 ? (tint(i) || litColour) : (tint(i) || TRACK)
-  }))
-}
-
-function litCount(p) {
-  return p < 0 ? 0 : Math.round(p * DOTS.length / 100)
-}
-
-// "350 m" -> ["350", "m"]; anything else stays whole.
-function splitDistance(d) {
-  const m = /^\s*([\d.,]+)\s*(.*)$/.exec(d || '')
-  return m ? [m[1], m[2]] : [d || '', '']
-}
-
-// Close to the turn: the plate and distance light up.
-function isClose(value, unit) {
-  const n = parseFloat(String(value).replace(',', '.'))
-  if (isNaN(n)) return false
-  const u = String(unit).toLowerCase()
-  if (u === 'm') return n <= 50
-  if (u === 'ft') return n <= 150
-  if (u === 'yd') return n <= 50
-  return false
+const CELL = 6
+const S = { key: '', kept: false, timer: null, link: null, exitTimer: null, vibs: [], off: null, h24: true }
+const VIB = {
+  l: [['short', 0], ['short', 260], ['long', 520]],
+  r: [['long', 0], ['short', 1150], ['short', 1410]],
+  u: [['long', 0], ['short', 1150], ['long', 1410]],
+  s: [['long', 0]],
+  a: [['long', 0], ['long', 1200], ['long', 2400]]
 }
 
 export default {
   private: {
-    state: 'waiting',
-    accent: ACCENT,
-    plateColor: PLATE,
-    rows: [],
-    close: false,
-    distValue: '',
-    distUnit: '',
-    instr: '',
-    instrClass: 'instr',
-    arrival: '',
-    lastInstr: '',
-    clock: clockText(),
-    dy: 0,
-    dots: dotsFor(0, ACCENT)
+    state: 'wait', title: 'Жду телефон', detail: 'Откройте OpenMemeBand на телефоне',
+    clock: '', rects: [], color: '#ffffff', dist: '', instr: '', long: false, eta: '', fill: -1, stale: false
   },
 
   onInit() {
-    readPageHeight(device, (h) => {
-      dy = h - DESIGN_H
-      this.dy = dy
-      this.updateDots()
+    this.tick()
+    S.timer = setInterval(() => this.tick(), 3000)
+    S.link = createLink(interconnect, {
+      onOpen: () => this.online(true),
+      onClose: () => this.online(false),
+      onMessage: (m) => this.onMsg(m)
     })
-    this.openLink()
-    this.tickClock()
-    clockTimer = setInterval(() => this.tickClock(), CLOCK_EVERY_MS)
-  },
-
-  tickClock() {
-    const t = clockText()
-    if (this.clock !== t) this.clock = t
-  },
-
-  onShow() {
-    if (this.state === 'step') this.keepOn(true)
   },
 
   onDestroy() {
-    if (clockTimer) clearInterval(clockTimer)
-    clearVibration()
-    this.keepOn(false)
-    if (closeTimer) clearTimeout(closeTimer)
-    if (link) link.stop()
+    if (S.timer) clearInterval(S.timer)
+    if (S.exitTimer) clearTimeout(S.exitTimer)
+    this.quiet()
+    this.keep(false)
+    if (S.link) S.link.stop()
   },
 
-  keepOn(on) {
-    if (!brightness || screenKept === on) return
-    screenKept = on
-    try { brightness.setKeepScreenOn({ keepScreenOn: on }) } catch (e) {}
+  put(name, v) { if (this[name] !== v) this[name] = v },
+
+  tick() {
+    const d = new Date()
+    let h = d.getHours()
+    let m = d.getMinutes()
+    if (S.off !== null) {
+      const l = new Date(d.getTime() + S.off * 60000)
+      h = l.getUTCHours()
+      m = l.getUTCMinutes()
+    }
+    if (!S.h24) h = h % 12 === 0 ? 12 : h % 12
+    this.put('clock', h + ':' + (m < 10 ? '0' + m : m))
   },
 
-  openLink() {
-    // The hello makes the phone send the current step (bandapp/shared/link.js).
-    link = createLink(interconnect, {
-      onOpen: () => {
-        if (this.state === 'off') this.state = this.instr ? 'step' : 'waiting'
-        this.updateDots()
-      },
-      onClose: () => {
-        if (this.state === 'step') {
-          this.lastInstr = this.instr
-          this.state = 'off'
-          this.updateDots()
-        } else if (this.state === 'idle') {
-          this.state = 'waiting'
-        }
-      },
-      onMessage: (msg) => this.onMessage(msg)
+  online(on) {
+    if (this.state === 'step') {
+      if (!on) { this.stale = true; this.color = '#5c6670'; this.keep(false) }
+    } else if (!on && this.state !== 'end') {
+      this.state = 'wait'
+      this.title = 'Телефон отключился'
+      this.detail = 'Жду, пока связь вернётся'
+    }
+  },
+
+  keep(on) {
+    if (S.kept === on) return
+    S.kept = on
+    try { brightness.setKeepScreenOn({ keepScreenOn: on }) } catch (x) {}
+  },
+
+  quiet() { S.vibs.forEach((t) => clearTimeout(t)); S.vibs = [] },
+  buzz(v) {
+    const seq = VIB[v]
+    if (!seq) return
+    this.quiet()
+    seq.forEach((s) => {
+      const f = () => { try { vibrator.vibrate({ mode: s[0] }) } catch (x) {} }
+      if (s[1]) S.vibs.push(setTimeout(f, s[1])); else f()
     })
   },
 
-  send(obj) {
-    if (link) link.send(obj)
-  },
-
-  onMessage(msg) {
-    if (msg.t === 'nav') this.showStep(msg)
-    else if (msg.t === 'end') this.showEnd(msg)
-    else if (msg.t === 'idle') this.showIdle()
-    else if (msg.t === 'clock') {
-      if (typeof msg.o === 'number') offsetMin = msg.o
-      h24 = msg.h24 !== false
-      this.tickClock()
+  onMsg(m) {
+    if (m.t === 'nav') this.onNav(m)
+    else if (m.t === 'clock') {
+      if (typeof m.o === 'number') S.off = m.o
+      S.h24 = m.h24 !== false
+      this.tick()
+    } else if (m.t === 'idle') {
+      if (this.state === 'end') return
+      this.state = 'idle'; S.key = ''; this.keep(false)
+      this.title = 'Телефон на связи'
+      this.detail = 'Запустите маршрут в навигаторе'
+    } else if (m.t === 'end') {
+      this.state = 'end'; S.key = ''; this.keep(false)
+      this.title = 'Маршрут завершён'
+      this.detail = ''
+      if (m.v) this.buzz(m.v)
+      if (S.exitTimer) clearTimeout(S.exitTimer)
+      S.exitTimer = setTimeout(() => { try { app.terminate() } catch (x) { try { this.$app.exit() } catch (y) {} } }, 8000)
     }
   },
 
-  showStep(m) {
-    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null }
-    if (this.state !== 'step') this.state = 'step'
-    const parts = splitDistance(m.d)
-    if (this.distValue !== parts[0]) this.distValue = parts[0]
-    if (this.distUnit !== parts[1]) this.distUnit = parts[1]
-    const close = isClose(parts[0], parts[1])
-    if (this.close !== close) this.close = close
-
+  onNav(m) {
+    if (S.exitTimer) { clearTimeout(S.exitTimer); S.exitTimer = null }
     const i = m.i || ''
-    if (this.instr !== i) this.instr = i
-    const cls = !parts[0] ? 'instrNoDist' : i.length <= 12 ? 'instrShort' : i.length > 34 ? 'instrLong' : 'instr'
-    if (this.instrClass !== cls) this.instrClass = cls
-
-    const a = (m.e || []).map((s) => String(s).replace(/\s*ETA$/, '')).join(' · ')
-    if (this.arrival !== a) this.arrival = a
-    const p = typeof m.p === 'number' ? m.p : -1
-    const tc = Array.isArray(m.tc) && m.tc.length === DOTS.length ? m.tc : null
-    const trafficChanged = String(tc) !== String(traffic)
-    if (trafficChanged) traffic = tc
-    if (p !== progress || trafficChanged) { progress = p; this.updateDots() }
-    this.keepOn(true)
-
-    const phoneControlsVib = typeof m.v === 'string'
-    if (phoneControlsVib && m.v) playVibration(m.v)
-
-    if (m.k && m.k !== lastKey) {
-      if (!m.g) { this.send({ t: 'need' }); return }
-      if (!phoneControlsVib && lastKey !== null && vibrator) { try { vibrator.vibrate({ mode: 'short' }) } catch (err) {} }
-      lastKey = m.k
-      this.rows = gridRuns(m.g)
+    this.put('dist', m.d || '')
+    this.put('instr', i)
+    this.put('long', i.length > 40)
+    this.put('eta', (m.e || []).map((x) => String(x).replace(/\s*ETA$/, '')).join(' · '))
+    this.put('fill', typeof m.p === 'number' && m.p >= 0 ? Math.round(m.p * 3) : -1)
+    this.put('stale', false)
+    this.put('color', this.close(m.d) ? '#00c48c' : '#ffffff')
+    this.put('state', 'step')
+    this.keep(true)
+    if (m.v) this.buzz(m.v)
+    if (m.k && m.k !== S.key) {
+      if (!m.g) { S.link.send({ t: 'need' }); return }
+      S.key = m.k
+      this.rects = this.parse(m.g)
     }
   },
 
-  updateDots() {
-    if (this.state === 'arrived') this.dots = dotsFor(DOTS.length, ACCENT)
-    else if (this.state === 'off') this.dots = dotsFor(litCount(progress), DIMMED)
-    else if (this.state === 'step') this.dots = dotsFor(litCount(progress), ACCENT)
-    else this.dots = dotsFor(0, ACCENT)
+  // До поворота 50 м и меньше (150 ft)
+  close(d) {
+    const p = /^\s*([\d.,]+)\s*(\S*)/.exec(d || '')
+    if (!p) return false
+    const n = parseFloat(p[1].replace(',', '.'))
+    const u = p[2].toLowerCase()
+    return u === 'm' || u === 'м' || u === 'yd' ? n <= 50 : u === 'ft' || u === 'фт' ? n <= 150 : false
   },
 
-  showEnd(m) {
-    if (m && typeof m.v === 'string' && m.v) {
-      playVibration(m.v)
-    } else if (activeVibCode !== 'a') {
-      // Cancel any pending maneuver buzz, while preserving an in-progress arrival sequence.
-      clearVibration()
+  // Соседние строки с одинаковым отрезком склеиваются: блоков выходит в разы меньше
+  parse(g) {
+    const out = []
+    let open = {}
+    for (let y = 0; y < SIZE && (y + 1) * 8 <= g.length; y++) {
+      const next = {}
+      let x = 0
+      const on = (i) => i < SIZE && (parseInt(g.charAt(y * 8 + (i >> 2)), 16) >> (3 - (i & 3))) & 1
+      while (x < SIZE) {
+        if (!on(x)) { x++; continue }
+        const st = x
+        while (on(x)) x++
+        const k = st + '_' + (x - st)
+        const r = open[k] || { x: st * CELL, y: y * CELL, w: (x - st) * CELL, h: 0 }
+        if (!open[k]) out.push(r)
+        r.h += CELL
+        next[k] = r
+      }
+      open = next
     }
-    this.state = 'arrived'
-    this.instr = ''
-    this.rows = []
-    lastKey = null
-    progress = -1
-    traffic = null
-    this.updateDots()
-    this.keepOn(false)
-    if (closeTimer) clearTimeout(closeTimer)
-    // Back to the watch face once directions are over, unless new ones start meanwhile.
-    closeTimer = setTimeout(() => {
-      closeTimer = null
-      try { this.$app.exit() } catch (e) {}
-    }, CLOSE_AFTER_END_MS)
-  },
-
-  showIdle() {
-    if (this.state === 'step') return
-    this.state = 'idle'
-    this.updateDots()
+    return out
   }
 }
 </script>
