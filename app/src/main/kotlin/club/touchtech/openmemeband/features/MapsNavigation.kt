@@ -5,11 +5,16 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.service.notification.StatusBarNotification
+import androidx.core.graphics.drawable.toDrawable
 import club.touchtech.openmemeband.data.BandConnection
 import club.touchtech.openmemeband.diagnostics.LogBook
 import club.touchtech.openmemeband.protocol.features.NavCue
+import club.touchtech.openmemeband.protocol.features.NavDemo
 import club.touchtech.openmemeband.protocol.features.NavNotice
 import club.touchtech.openmemeband.protocol.features.NavigationVibrationTracker
 import club.touchtech.openmemeband.protocol.features.Vibration
@@ -46,7 +51,16 @@ class MapsNavigation(
 ) : BandAppLink.Handler {
 
     /** What the phone card shows. */
-    data class Status(val active: Boolean = false, val bandAppInstalled: Boolean = false)
+    data class Status(
+        val active: Boolean = false,
+        val bandAppInstalled: Boolean = false,
+        /** What the band is showing, while directions or the demo run. */
+        val shown: Shown? = null,
+        val demo: Boolean = false,
+    )
+
+    /** One step as the band shows it. [arrow] is the picture in the band's own format. */
+    data class Shown(val distance: String, val text: String, val arrival: String, val progress: Int, val arrow: String?)
 
     private data class Step(
         val distance: String,
@@ -80,6 +94,11 @@ class MapsNavigation(
 
     /** The longest distance to the destination seen this trip, for apps that don't give the progress. */
     private var metresAtStart = -1.0
+
+    /** When the band app was last heard from: tells whether opening it worked. */
+    @Volatile private var heardAt = 0L
+    private var opening: Job? = null
+    private var demo: Job? = null
     private var lastSentJson: String? = null
     private val vibrationTracker = NavigationVibrationTracker()
 
@@ -129,7 +148,7 @@ class MapsNavigation(
 
         val ic = runCatching { renderIcon(n) }.onFailure { LogBook.w("Navigation icon failed", it) }.getOrNull()
         val trafficData = runCatching { traffic(e) }.getOrNull()
-        return onStep(sbn, Step(parsed.first, parsed.second, parsed.third, progress, null, trafficData, isInstruction), ic)
+        return onStep(sbn.key, { logProgressBar(e, n.actions?.size ?: 0) }, Step(parsed.first, parsed.second, parsed.third, progress, null, trafficData, isInstruction), ic)
     }
 
     /** Yandex, 2GIS, MAPS.ME and others ([MoreMaps]). True if it was a navigation notification. */
@@ -149,59 +168,155 @@ class MapsNavigation(
             if (left > metresAtStart) metresAtStart = left
             NavNotice.progress(metresAtStart, left)
         }
-        return onStep(sbn, Step(notice.distance, notice.instruction, notice.arrival, progress, null), ic)
+        return onStep(sbn.key, {}, Step(notice.distance, notice.instruction, notice.arrival, progress, null), ic)
     }
 
     /** Takes over a parsed step: shows it on the phone card and sends it to the band. */
-    private fun onStep(sbn: StatusBarNotification, read: Step, ic: Icon?): Boolean {
-        val n = sbn.notification
-        val e = n.extras
+    private fun onStep(key: String, onStarting: () -> Unit, read: Step, ic: Icon?): Boolean {
         val now = System.currentTimeMillis()
         val installed = bandApp() != null
-        val shouldOpen: Boolean
+        val shown: Shown
         synchronized(lock) {
+            // Real directions end the demo at once.
+            if (navKey == DEMO_KEY && key != DEMO_KEY) {
+                demo?.cancel()
+                demo = null
+                navKey = null
+            }
             // Two apps navigating at once: the first one keeps the band until it goes quiet.
-            if (navKey != null && navKey != sbn.key && now - lastUpdateAt < OTHER_APP_QUIET_MS) return true
-            if (navKey != null && navKey != sbn.key) navKey = null
+            if (navKey != null && navKey != key && now - lastUpdateAt < OTHER_APP_QUIET_MS) return true
+            if (navKey != null && navKey != key) navKey = null
             lastUpdateAt = now
             if (ic != null) icon = ic
             val next = read.copy(iconKey = ic?.key ?: icon?.key)
             updates++
             val starting = navKey == null
-            if (starting) logProgressBar(e, n.actions?.size ?: 0)
-            navKey = sbn.key
+            if (starting) onStarting()
+            navKey = key
             if (next == step) return true
             step = next
-            if (!installed) {
-                shouldOpen = false
-            } else {
-                if (starting) {
-                    iconSentKey = null
-                    lastSentJson = null
-                    vibrationTracker.reset()
-                    shouldOpen = settings().navAutoOpen
-                    if (shouldOpen) {
-                        opens++
-                        LogBook.i("Navigation started: opening the band app")
-                    } else {
-                        LogBook.i("Navigation started")
-                    }
+            if (starting) {
+                iconSentKey = null
+                lastSentJson = null
+                vibrationTracker.reset()
+                LogBook.i("Navigation started")
+                openLocked(now)
+            }
+            if (installed) scheduleLocked()
+            shown = Shown(next.distance, next.text, next.eta.joinToString(" · "), next.progress, icon?.grid)
+        }
+        _status.value = Status(active = true, bandAppInstalled = installed, shown = shown, demo = key == DEMO_KEY)
+        return true
+    }
+
+    /**
+     * Opens Navigate for the trip that just started, so nobody has to open it on the band. One
+     * request isn't enough: the band may be out of reach at that moment, or its app list not read
+     * yet. Tries again until the app answers, then leaves it alone: closing it on the band holds
+     * until the next trip. Caller holds [lock].
+     */
+    private fun openLocked(startedAt: Long) {
+        opening?.cancel()
+        opening = scope.launch {
+            var tries = 0
+            while (tries < OPEN_TRIES && navKey != null && heardAt < startedAt) {
+                val wanted = settings().navAutoOpen || navKey == DEMO_KEY
+                if (wanted && connection.isReady && bandApp() != null && link.open(NAV_APP)) {
+                    tries++
+                    opens++
+                    LogBook.i("Opening the band app, try $tries")
+                    delay(OPEN_WAIT_MS)
                 } else {
-                    shouldOpen = false
+                    delay(OPEN_POLL_MS)
                 }
-                scheduleLocked()
+            }
+            // The band app list may have come after the first steps.
+            synchronized(lock) { if (navKey != null && bandApp() != null) scheduleLocked() }
+        }
+    }
+
+    /** Starts the demo trip, or stops it when it's running. Real directions are never interrupted. */
+    fun toggleDemo() {
+        synchronized(lock) {
+            if (demo != null) {
+                demo?.cancel()
+                demo = null
+            } else {
+                if (navKey != null) return
+                demo = scope.launch {
+                    val russian = java.util.Locale.getDefault().language == "ru"
+                    for (s in NavDemo.steps(russian)) {
+                        onStep(DEMO_KEY, {}, Step(s.notice.distance, s.notice.instruction, s.notice.arrival, s.progress, null), renderIcon(demoArrow(s.turn)))
+                        delay(NavDemo.STEP_MS)
+                    }
+                    synchronized(lock) { demo = null }
+                    finish(DEMO_KEY)
+                }
+                return
             }
         }
-        _status.value = Status(active = true, bandAppInstalled = installed)
-        if (shouldOpen) link.open(NAV_APP) // the app then asks for us; onConnected sends the step
-        return true
+        finish(DEMO_KEY)
+    }
+
+    private fun demoArrow(turn: NavDemo.Turn): Drawable {
+        val bmp = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.scale(ICON_PX / 144f, ICON_PX / 144f)
+        val line = Path()
+        val head = Path()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            strokeWidth = 20f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            style = Paint.Style.STROKE
+        }
+        when (turn) {
+            NavDemo.Turn.RIGHT, NavDemo.Turn.LEFT -> {
+                if (turn == NavDemo.Turn.LEFT) canvas.scale(-1f, 1f, 72f, 0f)
+                line.moveTo(40f, 130f)
+                line.lineTo(40f, 56f)
+                line.lineTo(90f, 56f)
+                head.moveTo(88f, 20f)
+                head.lineTo(134f, 56f)
+                head.lineTo(88f, 92f)
+            }
+            NavDemo.Turn.UTURN -> {
+                line.moveTo(104f, 130f)
+                line.lineTo(104f, 50f)
+                line.arcTo(RectF(40f, 18f, 104f, 82f), 0f, -180f)
+                line.lineTo(40f, 86f)
+                head.moveTo(6f, 84f)
+                head.lineTo(40f, 130f)
+                head.lineTo(74f, 84f)
+            }
+            NavDemo.Turn.FINISH -> {
+                line.moveTo(36f, 134f)
+                line.lineTo(36f, 16f)
+                head.moveTo(36f, 14f)
+                head.lineTo(126f, 46f)
+                head.lineTo(36f, 80f)
+            }
+        }
+        canvas.drawPath(line, paint)
+        paint.style = Paint.Style.FILL
+        head.close()
+        canvas.drawPath(head, paint)
+        return bmp.toDrawable(context.resources)
     }
 
     fun onRemoved(sbn: StatusBarNotification) {
         if (sbn.packageName != MAPS && !MoreMaps.handles(sbn.packageName)) return
+        finish(sbn.key)
+    }
+
+    /** The trip shown under [key] is over. */
+    private fun finish(key: String) {
         val installed = bandApp() != null
         synchronized(lock) {
-            if (sbn.key != navKey) return
+            if (key != navKey) return
+            opening?.cancel()
+            opening = null
             navKey = null
             step = null
             dirty = false
@@ -234,6 +349,7 @@ class MapsNavigation(
     }
 
     override fun onConnected() {
+        heardAt = System.currentTimeMillis()
         synchronized(lock) {
             iconSentKey = null
             lastSentJson = null
@@ -254,6 +370,7 @@ class MapsNavigation(
 
     override fun onMessage(payload: ByteArray) {
         // Navigate only sends its own state, never the directions back.
+        heardAt = System.currentTimeMillis()
         val json = runCatching { JSONObject(payload.decodeToString()) }.getOrNull() ?: return
         when (json.optString("t")) {
             "hello" -> {
@@ -531,6 +648,17 @@ class MapsNavigation(
         /** Notification.EXTRA_SHORT_CRITICAL_TEXT (API 36): the status-bar chip text. */
         private const val EXTRA_CHIP = "android.shortCriticalText"
         private const val MIN_GAP_MS = 1_500L
+
+        /** Stands in for the notification's key while the demo runs. */
+        private const val DEMO_KEY = "demo"
+
+        private const val OPEN_TRIES = 4
+
+        /** How long the band app gets to answer before it's opened again. */
+        private const val OPEN_WAIT_MS = 8_000L
+
+        /** How often to look whether the band is back, or its app list read. */
+        private const val OPEN_POLL_MS = 3_000L
 
         /** How long an app must be silent before another one's directions may take the band over. */
         private const val OTHER_APP_QUIET_MS = 30_000L

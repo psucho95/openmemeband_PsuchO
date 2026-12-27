@@ -38,7 +38,7 @@ jobs:
         run: |
           mkdir -p out
           set -o pipefail
-          ./gradlew --no-configuration-cache --continue :protocol:test :app:assembleRelease -x :app:lintVitalRelease 2>&1 | tee out/build.log
+          ./gradlew --no-configuration-cache -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false --continue :protocol:test :app:testReleaseUnitTest :app:assembleRelease -x :app:lintVitalRelease 2>&1 | tee out/build.log
 
       - name: Hand over the result
         if: always()

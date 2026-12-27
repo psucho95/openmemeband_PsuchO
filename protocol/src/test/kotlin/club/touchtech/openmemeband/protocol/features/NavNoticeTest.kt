@@ -107,4 +107,20 @@ class NavNoticeTest {
         assertEquals(NavCue.RIGHT, step("45 м", "Поверните направо"))
         assertNull(step("20 м", "Поверните направо"))
     }
+
+    @Test
+    fun `demo trip counts down to the end and buzzes at every turn`() {
+        val steps = NavDemo.steps(russian = true)
+        assertEquals(NavDemo.Turn.entries.toList(), steps.map { it.turn }.distinct())
+        assertEquals("150 м", steps.first().notice.distance)
+        assertEquals(0, steps.first().progress)
+        assertEquals("15 м", steps.last().notice.distance)
+        assertTrue(steps.last().progress >= NavigationVibrationTracker.ARRIVAL_PROGRESS_THRESHOLD)
+        assertTrue(steps.zipWithNext().all { (a, b) -> b.notice.metresLeft < a.notice.metresLeft })
+
+        val tracker = NavigationVibrationTracker()
+        val cues = steps.mapIndexedNotNull { i, s -> tracker.onStep(s.notice.distance, s.notice.instruction, null, null, i * NavDemo.STEP_MS, progress = s.progress) }
+        assertEquals(listOf(NavCue.RIGHT, NavCue.LEFT, NavCue.LEFT, NavCue.UTURN, NavCue.UTURN, NavCue.STRAIGHT, NavCue.STRAIGHT), cues)
+        assertEquals(NavCue.ARRIVAL, tracker.onEnded())
+    }
 }

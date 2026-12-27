@@ -42,6 +42,8 @@ class FeaturesViewModel(application: Application) : AndroidViewModel(application
     val weatherError = hub.weather.lastError
     val bandApps = hub.files.apps
     val navigation = hub.navigation.status
+
+    fun toggleNavDemo() = hub.navigation.toggleDemo()
     val quickReplies = hub.calls.quickReplies
     val bandSettings = hub.bandSettings.values
     val unsupportedSettings = hub.bandSettings.unsupported

@@ -1,5 +1,6 @@
 package club.touchtech.openmemeband.ui.bandsettings
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,12 +28,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,6 +53,7 @@ import club.touchtech.openmemeband.features.UnitSystem
 import club.touchtech.openmemeband.features.Units
 import club.touchtech.openmemeband.protocol.features.BandApp
 import club.touchtech.openmemeband.protocol.features.NavCue
+import club.touchtech.openmemeband.protocol.features.NavigationVibration
 import club.touchtech.openmemeband.ui.LocalUnits
 import club.touchtech.openmemeband.ui.alerts.Perm
 import club.touchtech.openmemeband.ui.alerts.PermissionSheets
@@ -131,6 +137,10 @@ fun NavigationScreen() {
                 canInstall = shipped != null,
                 appsUnavailable = appsUnavailable,
                 busy = working,
+                shown = status.shown,
+                demo = status.demo,
+                canDemo = installed && link is LinkState.Connected && (status.demo || !status.active),
+                onDemo = viewModel::toggleNavDemo,
                 onFix = {
                     when (state) {
                         NavState.MISSING -> files.installBundled(shipped, Route.Navigation)
@@ -255,14 +265,25 @@ private fun AppGroup(app: BandApp, bundled: BundledApp?, enabled: Boolean, onUpd
 }
 
 @Composable
-private fun PreviewCard(state: NavState, autoOpen: Boolean, canInstall: Boolean, appsUnavailable: Boolean, busy: Boolean, onFix: () -> Unit) {
+private fun PreviewCard(
+    state: NavState,
+    autoOpen: Boolean,
+    canInstall: Boolean,
+    appsUnavailable: Boolean,
+    busy: Boolean,
+    shown: MapsNavigation.Shown?,
+    demo: Boolean,
+    canDemo: Boolean,
+    onDemo: () -> Unit,
+    onFix: () -> Unit,
+) {
     val c = Omb.colors
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(c.mintContainer).padding(20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        BandPreview()
+        BandPreview(shown)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val ok = state == NavState.READY || state == NavState.ACTIVE
             Row(
@@ -317,13 +338,21 @@ private fun PreviewCard(state: NavState, autoOpen: Boolean, canInstall: Boolean,
                 NavState.NO_ACCESS -> PillButton(stringResource(R.string.alerts_allow), onFix, container = c.onMintContainer, content = c.mintContainer)
                 else -> Unit
             }
+            if (canDemo) {
+                PillButton(
+                    stringResource(if (demo) R.string.bandsettings_nav_demo_stop else R.string.bandsettings_nav_demo),
+                    onDemo,
+                    container = c.onMintContainer,
+                    content = c.mintContainer,
+                )
+            }
         }
     }
 }
 
-/** A drawing of the band showing a turn, as Navigate does. */
+/** The Redmi Watch 6's screen: what it shows right now, or a sample turn when nothing runs. */
 @Composable
-private fun BandPreview() {
+private fun BandPreview(shown: MapsNavigation.Shown?) {
     val c = Omb.colors
     val units = LocalUnits.current
     val locale = LocalConfiguration.current.locales[0]
@@ -332,21 +361,49 @@ private fun BandPreview() {
     } else {
         stringResource(R.string.workouts_value_km, Units.formatDistance(2_400, UnitSystem.METRIC, locale = locale))
     }
-    Box(Modifier.width(124.dp).height(200.dp).clip(RoundedCornerShape(44.dp)).background(c.text).padding(8.dp)) {
+    val sampleDistance = stringResource(if (units.imperial) R.string.bandsettings_nav_preview_distance_imperial else R.string.bandsettings_nav_preview_distance)
+    val sampleArrival = stringResource(R.string.bandsettings_nav_preview_eta, clockText(14 * 60 + 52), etaDistance)
+    val ink = if (shown != null && NavigationVibration.isCloseDistance(shown.distance)) c.mintContainer else c.inverseOnSurface
+    Box(Modifier.width(140.dp).height(166.dp).clip(RoundedCornerShape(38.dp)).background(c.text).padding(5.dp)) {
         Column(
-            Modifier.fillMaxSize().clip(RoundedCornerShape(36.dp)).background(c.inverseSurface).padding(horizontal = 10.dp, vertical = 16.dp),
+            Modifier.fillMaxSize().clip(RoundedCornerShape(33.dp)).background(c.inverseSurface).padding(horizontal = 10.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Icon(painterResource(R.drawable.ic_turn_left), null, Modifier.size(40.dp), tint = c.mintContainer)
+            val arrow = shown?.arrow
+            if (arrow != null) {
+                ArrowGrid(arrow, ink, Modifier.size(48.dp))
+            } else {
+                Icon(painterResource(R.drawable.ic_turn_left), null, Modifier.size(48.dp), tint = ink)
+            }
+            Text(shown?.distance ?: sampleDistance, style = Omb.text.figureM.copy(fontSize = 22.sp, lineHeight = 25.sp), color = ink, maxLines = 1)
             Text(
-                stringResource(if (units.imperial) R.string.bandsettings_nav_preview_distance_imperial else R.string.bandsettings_nav_preview_distance),
-                style = Omb.text.figureM.copy(fontSize = 24.sp, lineHeight = 26.sp),
+                shown?.text ?: stringResource(R.string.bandsettings_nav_preview_street),
+                style = Omb.text.meta.copy(lineHeight = 14.sp),
                 color = c.inverseOnSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            Text(stringResource(R.string.bandsettings_nav_preview_street), style = Omb.text.meta.copy(lineHeight = 15.sp), color = c.inverseOnSurface, textAlign = TextAlign.Center)
             Spacer(Modifier.weight(1f))
-            Text(stringResource(R.string.bandsettings_nav_preview_eta, clockText(14 * 60 + 52), etaDistance), style = Omb.text.meta, color = c.mintContainer)
+            Text(shown?.arrival ?: sampleArrival, style = Omb.text.meta, color = c.mintContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The arrow as the band draws it: 32 rows of 8 hex digits, one bit per block. */
+@Composable
+private fun ArrowGrid(grid: String, color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val size = NavigationVibration.GRID_SIZE
+        if (grid.length != NavigationVibration.GRID_HEX_LENGTH) return@Canvas
+        val cell = this.size.width / size
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                val nibble = grid[y * size / 4 + x / 4].digitToIntOrNull(16) ?: 0
+                // A little overlap hides the seams between blocks.
+                if (nibble shr (3 - x % 4) and 1 == 1) drawRect(color, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
+            }
         }
     }
 }

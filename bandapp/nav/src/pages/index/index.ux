@@ -1,5 +1,5 @@
 <template>
-  <div class="page">
+  <div class="page" @click="onTap">
     <text class="clock">{{ clock }}</text>
 
     <div class="arrow" show="{{ state === 'step' }}">
@@ -11,6 +11,10 @@
 
     <text class="title" show="{{ state !== 'step' }}">{{ title }}</text>
     <text class="detail" show="{{ state !== 'step' }}">{{ detail }}</text>
+
+    <div class="demo" show="{{ state === 'wait' || state === 'idle' }}" @click="startDemo">
+      <text class="demoText">Показать демо</text>
+    </div>
 
     <div class="track" show="{{ state === 'step' && fill >= 0 }}">
       <div class="fill" style="width: {{ fill < 0 ? 0 : fill }}px;"></div>
@@ -31,8 +35,10 @@
 .fill { height: 8px; border-radius: 4px; background-color: #00c48c; }
 .eta { position: absolute; left: 56px; top: 460px; width: 320px; height: 34px; font-size: 24px; color: #9aa7b0; text-align: center; lines: 1; }
 .etaStale { position: absolute; left: 56px; top: 460px; width: 320px; height: 34px; font-size: 24px; color: #ff6b6b; text-align: center; lines: 1; }
-.title { position: absolute; left: 26px; top: 170px; width: 380px; height: 90px; font-size: 36px; font-weight: bold; color: #ffffff; text-align: center; lines: 2; }
-.detail { position: absolute; left: 36px; top: 268px; width: 360px; height: 140px; font-size: 26px; color: #9aa7b0; text-align: center; lines: 4; }
+.demo { position: absolute; left: 86px; top: 372px; width: 260px; height: 72px; border-radius: 36px; background-color: #00c48c; justify-content: center; align-items: center; }
+.demoText { font-size: 28px; font-weight: bold; color: #04110c; text-align: center; }
+.title { position: absolute; left: 26px; top: 130px; width: 380px; height: 90px; font-size: 36px; font-weight: bold; color: #ffffff; text-align: center; lines: 2; }
+.detail { position: absolute; left: 36px; top: 228px; width: 360px; height: 130px; font-size: 26px; color: #9aa7b0; text-align: center; lines: 4; }
 </style>
 
 <script>
@@ -47,7 +53,14 @@ import { createLink } from '../../../../shared/link.js'
 // Стрелка: 32 строки по 8 шестнадцатеричных цифр, клетка 6 px
 const SIZE = 32
 const CELL = 6
-const S = { key: '', kept: false, timer: null, link: null, exitTimer: null, vibs: [], off: null, h24: true }
+const S = { key: '', kept: false, timer: null, link: null, exitTimer: null, vibs: [], off: null, h24: true, demo: null, tapAt: 0 }
+// Демо-маршрут без телефона: стрелка, вибрация, метров до манёвра, текст
+const DEMO = [
+  ['00000000000000000000000000000000000000000000080000000c0000000e0000000f8000000fc000ffffe001fffff801fffffc01fffff801ffffe001e00fc001e00f8001e00e0001e00c0001e0080001e0000001e0000001e0000001e0000001e0000001e0000001e0000001e0000001e0000001e0000001c0000000000000', 'r', 150, 'Поверните направо'],
+  ['000000000000000000000000000000000000000000100000003000000070000001f0000003f0000007ffff001fffff803fffff801fffff8007ffff8003f0078001f00780007007800030078000100780000007800000078000000780000007800000078000000780000007800000078000000780000007800000038000000000', 'l', 150, 'Поверните налево на Садовую улицу'],
+  ['0000000000000000000ff000001ff800007ffe00007ffe0000fc3f0001f81f8001f00f8001e0078001e0078001e0078001e0078001e0078001e0078001e0078001e0078001e0078003e007803fff07801ffe07801ffc07800ffc078007f8078003f0078003e0078001e0078000c0078000000780000007800000038000000000', 'u', 90, 'Развернитесь'],
+  ['000000000180000003c0000003c0000003f0000003fe000003ffc00003fff00003fffe0003ffffc003ffffe003ffff8003fffc0003ffe00003ff800003fc000003f0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000003c0000001800000', 's', 60, 'Почти на месте']
+]
 const VIB = {
   l: [['short', 0], ['short', 260], ['long', 520]],
   r: [['long', 0], ['short', 1150], ['short', 1410]],
@@ -58,7 +71,7 @@ const VIB = {
 
 export default {
   private: {
-    state: 'wait', title: 'Жду телефон', detail: 'Откройте OpenMemeBand на телефоне',
+    state: 'wait', title: 'Жду телефон', detail: 'Маршрут из навигатора появится здесь сам',
     clock: '', rects: [], color: '#ffffff', dist: '', instr: '', long: false, eta: '', fill: -1, stale: false
   },
 
@@ -72,7 +85,54 @@ export default {
     })
   },
 
+  // Нажатие в любом месте останавливает демо
+  onTap() { if (S.demo && Date.now() - S.tapAt > 800) this.stopDemo() },
+
+  startDemo() {
+    if (S.demo || this.state === 'step') return
+    S.tapAt = Date.now()
+    const total = DEMO.reduce((a, d) => a + d[2], 0)
+    let leg = 0
+    let m = DEMO[0][2]
+    let left = total
+    const step = () => {
+      const d = DEMO[leg]
+      this.onNav({
+        d: m + ' м', i: d[3], e: ['Демо', 'ещё ' + left + ' м'], p: Math.round(100 - 100 * left / total),
+        k: 'demo' + leg, g: d[0], v: (m === d[2] && leg > 0) || m === 45 ? d[1] : ''
+      })
+      m -= 15
+      left -= 15
+      if (m > 0) return
+      leg++
+      if (leg < DEMO.length) { m = DEMO[leg][2]; return }
+      clearInterval(S.demo)
+      S.demo = setTimeout(() => {
+        S.demo = null
+        this.showEnd({ v: 'a' }, false)
+      }, 1500)
+    }
+    S.demo = setInterval(step, 1500)
+    step()
+  },
+
+  stopDemo() {
+    if (!S.demo) return
+    clearInterval(S.demo)
+    clearTimeout(S.demo)
+    S.demo = null
+    this.quiet()
+    this.waiting()
+  },
+
+  waiting() {
+    this.state = 'idle'; S.key = ''; this.rects = []; this.keep(false)
+    this.title = 'Готово к маршруту'
+    this.detail = 'Запустите маршрут в навигаторе на телефоне: экран откроется сам'
+  },
+
   onDestroy() {
+    if (S.demo) { clearInterval(S.demo); clearTimeout(S.demo); S.demo = null }
     if (S.timer) clearInterval(S.timer)
     if (S.exitTimer) clearTimeout(S.exitTimer)
     this.quiet()
@@ -96,6 +156,7 @@ export default {
   },
 
   online(on) {
+    if (S.demo) return
     if (this.state === 'step') {
       if (!on) { this.stale = true; this.color = '#5c6670'; this.keep(false) }
     } else if (!on && this.state !== 'end') {
@@ -123,24 +184,28 @@ export default {
   },
 
   onMsg(m) {
-    if (m.t === 'nav') this.onNav(m)
+    if (m.t === 'nav') { if (S.demo) this.stopDemo(); this.onNav(m) }
     else if (m.t === 'clock') {
       if (typeof m.o === 'number') S.off = m.o
       S.h24 = m.h24 !== false
       this.tick()
     } else if (m.t === 'idle') {
-      if (this.state === 'end') return
-      this.state = 'idle'; S.key = ''; this.keep(false)
-      this.title = 'Телефон на связи'
-      this.detail = 'Запустите маршрут в навигаторе'
-    } else if (m.t === 'end') {
-      this.state = 'end'; S.key = ''; this.keep(false)
-      this.title = 'Маршрут завершён'
-      this.detail = ''
-      if (m.v) this.buzz(m.v)
-      if (S.exitTimer) clearTimeout(S.exitTimer)
-      S.exitTimer = setTimeout(() => { try { app.terminate() } catch (x) { try { this.$app.exit() } catch (y) {} } }, 8000)
-    }
+      if (this.state !== 'end' && !S.demo) this.waiting()
+    } else if (m.t === 'end' && !S.demo) this.showEnd(m, true)
+  },
+
+  // После настоящего маршрута приложение закрывается само, после демо остаётся
+  showEnd(m, leave) {
+    this.state = 'end'; S.key = ''; this.keep(false)
+    this.title = 'Маршрут завершён'
+    this.detail = ''
+    if (m.v) this.buzz(m.v)
+    if (S.exitTimer) clearTimeout(S.exitTimer)
+    S.exitTimer = setTimeout(() => {
+      S.exitTimer = null
+      if (!leave) { this.waiting(); return }
+      try { app.terminate() } catch (x) { try { this.$app.exit() } catch (y) {} }
+    }, leave ? 8000 : 4000)
   },
 
   onNav(m) {
@@ -160,6 +225,7 @@ export default {
       if (!m.g) { S.link.send({ t: 'need' }); return }
       S.key = m.k
       this.rects = this.parse(m.g)
+      if (!S.demo) S.link.send({ t: 'ok' })
     }
   },
 
