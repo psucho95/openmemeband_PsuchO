@@ -8,6 +8,9 @@ package club.touchtech.openmemeband.protocol.features
 public class TurnAhead {
     public enum class Level { FAR, SOON, NOW }
 
+    /** Off: every turn is announced as on foot, whatever the speed. The watch has a switch for it. */
+    public var early: Boolean = true
+
     private var text: String? = null
     private var last = -1.0
     private var level = Level.FAR
@@ -19,10 +22,10 @@ public class TurnAhead {
         private set
 
     /** From this distance the turn is announced. */
-    public val soonMetres: Double get() = (speed * SOON_SECONDS).coerceIn(SOON_MIN, SOON_MAX)
+    public val soonMetres: Double get() = if (!early) SOON_MIN else (speed * SOON_SECONDS).coerceIn(SOON_MIN, SOON_MAX)
 
     /** From this distance it's "now". */
-    public val nowMetres: Double get() = (speed * NOW_SECONDS).coerceIn(NOW_MIN, NOW_MAX)
+    public val nowMetres: Double get() = if (!early) NOW_MIN else (speed * NOW_SECONDS).coerceIn(NOW_MIN, NOW_MAX)
 
     /** [metres] to the turn described by [instruction], or a negative number when unknown. */
     public fun update(metres: Double, instruction: String, nowMs: Long): Level {

@@ -1,0 +1,110 @@
+<template>
+  <div class="page">
+    <list class="list">
+      <list-item type="head" class="headItem"><text class="head">{{ head }}</text></list-item>
+      <list-item type="keep" class="item">
+        <div class="row" @click="flipKeep">
+          <text class="rowText">{{ keepText }}</text>
+          <div class="{{ keep ? 'swOn' : 'swOff' }}"><div class="knob"></div></div>
+        </div>
+      </list-item>
+      <list-item type="back" class="item">
+        <div class="row" @click="flipBack">
+          <text class="rowText">{{ backText }}</text>
+          <div class="{{ back ? 'swOn' : 'swOff' }}"><div class="knob"></div></div>
+        </div>
+      </list-item>
+      <list-item type="now" class="item">
+        <div class="row" @click="flipNow">
+          <text class="rowText">{{ nowText }}</text>
+          <div class="{{ now ? 'swOn' : 'swOff' }}"><div class="knob"></div></div>
+        </div>
+      </list-item>
+      <list-item type="early" class="item">
+        <div class="row" @click="flipEarly">
+          <text class="rowText">{{ earlyText }}</text>
+          <div class="{{ early ? 'swOn' : 'swOff' }}"><div class="knob"></div></div>
+        </div>
+      </list-item>
+      <list-item type="lang" class="item">
+        <div class="row" @click="flipLang">
+          <text class="rowShort">{{ langTitle }}</text>
+          <text class="value">{{ langName }}</text>
+        </div>
+      </list-item>
+      <list-item type="done" class="doneItem">
+        <div class="done" @click="leave"><text class="doneText">{{ done }}</text></div>
+      </list-item>
+    </list>
+  </div>
+</template>
+
+<style>
+.page { width: 432px; height: 514px; background-color: #000000; }
+.list { width: 432px; height: 514px; flex-direction: column; }
+.headItem { width: 432px; height: 112px; justify-content: center; align-items: flex-end; padding-bottom: 16px; }
+.head { font-size: 34px; font-weight: bold; color: #ffffff; text-align: center; }
+.item { width: 432px; height: 122px; justify-content: center; align-items: flex-start; }
+.row { width: 392px; height: 110px; border-radius: 28px; background-color: #161c22; flex-direction: row; justify-content: space-between; align-items: center; padding: 0px 20px 0px 24px; }
+.rowText { width: 252px; font-size: 27px; color: #ffffff; lines: 2; }
+.rowShort { width: 150px; font-size: 27px; color: #ffffff; lines: 1; }
+.value { font-size: 27px; color: #00c48c; lines: 1; }
+.swOn { width: 84px; height: 48px; border-radius: 24px; background-color: #00c48c; align-items: center; justify-content: flex-end; padding: 0px 5px 0px 5px; }
+.swOff { width: 84px; height: 48px; border-radius: 24px; background-color: #3a4550; align-items: center; justify-content: flex-start; padding: 0px 5px 0px 5px; }
+.knob { width: 38px; height: 38px; border-radius: 19px; background-color: #ffffff; }
+.doneItem { width: 432px; height: 180px; justify-content: center; align-items: flex-start; padding-top: 12px; }
+.done { width: 240px; height: 72px; border-radius: 36px; background-color: #00c48c; justify-content: center; align-items: center; }
+.doneText { font-size: 28px; font-weight: bold; color: #04110c; text-align: center; }
+</style>
+
+<script>
+// Настройки поверх главного экрана, чтобы свайп «назад» возвращал на него, а не закрывал приложение
+import router from '@system.router'
+import { G, t, saveSettings, forPhone, keepOn, openLink, alive } from '../../common/shared.js'
+
+const S = { link: null, timer: null }
+const NAMES = { keep: 'setKeep', back: 'setBack', now: 'setNow', early: 'setEarly' }
+
+export default {
+  private: { head: '', keepText: '', backText: '', nowText: '', earlyText: '', keep: true, back: true, now: true, early: true, langTitle: '', langName: '', done: '' },
+
+  onInit() {
+    this.fill()
+    S.link = openLink(this)
+    S.timer = setInterval(() => this.tick(), 3000)
+  },
+  onDestroy() {
+    if (S.timer) clearInterval(S.timer)
+    if (S.link) S.link.stop()
+  },
+
+  tick() { alive(S.link); if (G.trip) keepOn(true) },
+  online() {},
+  onMsg() {},
+
+  fill() {
+    this.head = t('settings')
+    Object.keys(NAMES).forEach((k) => { this[k + 'Text'] = t(NAMES[k]); this[k] = G.set[k] })
+    this.langTitle = t('setLang')
+    this.langName = t('langName')
+    this.done = t('done')
+  },
+  changed() {
+    saveSettings()
+    this.fill()
+    if (S.link) S.link.send(Object.assign({ t: 'set' }, forPhone()))
+  },
+  flip(k) {
+    G.set[k] = !G.set[k]
+    if (k === 'keep') keepOn(!!G.trip)
+    this.changed()
+  },
+  // Отдельные обработчики: параметр из шаблона на Redmi Watch 6 в обработчик не доходит
+  flipKeep() { this.flip('keep') },
+  flipBack() { this.flip('back') },
+  flipNow() { this.flip('now') },
+  flipEarly() { this.flip('early') },
+  flipLang() { G.set.lang = G.set.lang === 'ru' ? 'en' : 'ru'; this.changed() },
+  leave() { try { router.back() } catch (e) {} }
+}
+</script>

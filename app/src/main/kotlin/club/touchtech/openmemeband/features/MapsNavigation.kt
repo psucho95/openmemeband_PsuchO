@@ -124,6 +124,9 @@ class MapsNavigation(
     private val vibrationTracker = NavigationVibrationTracker()
     private val ahead = TurnAhead()
 
+    /** The language chosen on the watch (build 1006), for the demo; the phone's until it says. */
+    @Volatile private var russian = java.util.Locale.getDefault().language == "ru"
+
     private val layoutsSeen = java.util.Collections.synchronizedSet(HashSet<String>())
     private var updates = 0
     private var sends = 0
@@ -280,8 +283,10 @@ class MapsNavigation(
             } else {
                 if (navKey != null) return
                 demo = scope.launch {
-                    val russian = java.util.Locale.getDefault().language == "ru"
-                    for (s in NavDemo.steps(russian)) {
+                    val ru = NavDemo.steps(russian = true)
+                    val en = NavDemo.steps(russian = false)
+                    for (i in ru.indices) {
+                        val s = if (russian) ru[i] else en[i]
                         onStep(DEMO_KEY, {}, Step(s.notice.distance, s.notice.instruction, s.notice.arrival, s.progress, null, next = s.next?.let { renderIcon(demoArrow(it)) }, level = s.level), renderIcon(demoArrow(s.turn)))
                         delay(NavDemo.STEP_MS)
                     }
@@ -410,7 +415,9 @@ class MapsNavigation(
         heardAt = System.currentTimeMillis()
         val json = runCatching { JSONObject(payload.decodeToString()) }.getOrNull() ?: return
         when (json.optString("t")) {
+            "set" -> applyWatchSettings(json)
             "hello" -> {
+                applyWatchSettings(json)
                 synchronized(lock) {
                     iconSentKey = null
                     nextSentKey = null
@@ -429,6 +436,12 @@ class MapsNavigation(
                 sendNow(allowVibration = false)
             }
         }
+    }
+
+    /** `early` and `lang` from the watch's own settings; older apps don't send them. */
+    private fun applyWatchSettings(json: JSONObject) {
+        if (json.has("early")) synchronized(lock) { ahead.early = json.optInt("early", 1) != 0 }
+        if (json.has("lang")) russian = json.optString("lang") == "ru"
     }
 
     /** At most one send per [MIN_GAP_MS]; Maps re-posts the notification every second or so. Caller holds [lock]. */

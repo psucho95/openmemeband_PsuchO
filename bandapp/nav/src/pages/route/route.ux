@@ -11,7 +11,7 @@
       <div for="{{ r in nextRects }}" class="px" style="left: {{ r.x + 10 }}px; top: {{ r.y + 10 }}px; width: {{ r.w }}px; height: {{ r.h }}px; background-color: #ffcf56;"></div>
       <image class="nextPic" show="{{ nextPic !== '' }}" src="{{ nextPic }}"></image>
     </div>
-    <text class="nextText" show="{{ state === 'step' && hasNext }}">затем</text>
+    <text class="nextText" show="{{ state === 'step' && hasNext }}">{{ thenText }}</text>
 
     <div class="distRow" show="{{ state === 'step' }}">
       <text class="small" show="{{ pre !== '' }}">{{ pre }}</text>
@@ -24,7 +24,7 @@
     <div class="track" show="{{ state === 'step' && fill >= 0 }}">
       <div class="fill" style="width: {{ fill < 0 ? 0 : fill }}px;"></div>
     </div>
-    <text class="{{ stale ? 'etaStale' : 'eta' }}" show="{{ state === 'step' }}">{{ stale ? 'Телефон отключился' : eta }}</text>
+    <text class="{{ stale ? 'etaStale' : 'eta' }}" show="{{ state === 'step' }}">{{ stale ? offText : eta }}</text>
   </div>
 </template>
 
@@ -45,8 +45,8 @@
 .instrLong { position: absolute; left: 26px; top: 342px; width: 380px; height: 98px; font-size: 26px; color: #ffffff; text-align: center; lines: 3; text-overflow: ellipsis; }
 .track { position: absolute; left: 66px; top: 446px; width: 300px; height: 8px; border-radius: 4px; background-color: #26303a; }
 .fill { height: 8px; border-radius: 4px; background-color: #00c48c; }
-.eta { position: absolute; left: 56px; top: 460px; width: 320px; height: 34px; font-size: 24px; color: #9aa7b0; text-align: center; lines: 1; }
-.etaStale { position: absolute; left: 56px; top: 460px; width: 320px; height: 34px; font-size: 24px; color: #ff6b6b; text-align: center; lines: 1; }
+.eta { position: absolute; left: 36px; top: 460px; width: 360px; height: 34px; font-size: 23px; color: #9aa7b0; text-align: center; lines: 1; }
+.etaStale { position: absolute; left: 36px; top: 460px; width: 360px; height: 34px; font-size: 23px; color: #ff6b6b; text-align: center; lines: 1; }
 .title { position: absolute; left: 26px; top: 200px; width: 380px; height: 90px; font-size: 36px; font-weight: bold; color: #ffffff; text-align: center; lines: 2; }
 </style>
 
@@ -54,7 +54,7 @@
 // Экран маршрута. Открывается поверх главного, свайп «назад» возвращает туда.
 import router from '@system.router'
 import app from '@system.app'
-import { G, keepOn, quiet, buzz, clockText, openLink, alive, level, phrase, savePicture, askPicture } from '../../common/shared.js'
+import { G, t, keepOn, quiet, buzz, clockText, openLink, alive, level, phrase, arrival, savePicture, askPicture } from '../../common/shared.js'
 
 // Стрелка показывается в три приёма, что есть, то и видно: гладкая картинка из памяти часов, под ней
 // тонкий контур из блоков (r), а от старой версии телефона грубая сетка 32 x 32 (g)
@@ -63,16 +63,16 @@ const S = { link: null, timer: null, exitTimer: null, demo: null, key: '', next:
 
 // Демо-маршрут без телефона: стрелка, вибрация, метров до манёвра, текст
 const DEMO = [
-  ['right', 'r', 150, 'Поверните направо'],
-  ['left', 'l', 150, 'Поверните налево на Садовую улицу'],
-  ['uturn', 'u', 90, 'Развернитесь'],
-  ['finish', 's', 60, 'Почти на месте']
+  ['right', 'r', 150, 'right'],
+  ['left', 'l', 150, 'leftTurn'],
+  ['uturn', 'u', 90, 'uturn'],
+  ['finish', 's', 60, 'finish']
 ]
 const DEMO_NEXT_AT = 60 // за столько метров виден следующий манёвр
 
 export default {
   private: {
-    state: 'load', title: '', clock: '', rects: [], nextRects: [], hasNext: false,
+    state: 'load', title: '', thenText: '', offText: '', clock: '', rects: [], nextRects: [], hasNext: false,
     color: '#ffffff', pic: '', nextPic: '', pre: '', num: '', unit: '', instr: '', long: false, eta: '', fill: -1, stale: false
   },
 
@@ -80,6 +80,8 @@ export default {
     S.key = ''
     S.next = ''
     S.hidden = false
+    this.thenText = t('then')
+    this.offText = t('off')
     S.exitTimer = null
     S.rects = ''
     S.nextRects = ''
@@ -145,7 +147,7 @@ export default {
     this.put('unit', p.unit)
     this.put('instr', i)
     this.put('long', i.length > 40)
-    this.put('eta', (m.e || []).map((x) => String(x).replace(/\s*ETA$/, '')).join(' · '))
+    this.put('eta', arrival(m.e))
     this.put('fill', typeof m.p === 'number' && m.p >= 0 ? Math.round(m.p * 3) : -1)
     this.put('stale', false)
     this.put('color', level(m) ? '#00c48c' : '#ffffff')
@@ -203,7 +205,7 @@ export default {
   // После настоящего маршрута приложение закрывается само, после демо остаётся
   showEnd(v, quit) {
     this.state = 'end'
-    this.title = 'Маршрут завершён'
+    this.title = t('end')
     keepOn(false)
     if (v) buzz(v)
     if (S.exitTimer) clearTimeout(S.exitTimer)
@@ -227,7 +229,7 @@ export default {
       const d = DEMO[leg]
       const after = m <= DEMO_NEXT_AT ? DEMO[leg + 1] : null
       this.onNav({
-        d: m + ' м', i: d[3], e: ['Демо', 'ещё ' + left + ' м'], p: Math.round(100 - 100 * left / total),
+        d: m + ' м', i: t(d[3]), e: [t('demoTag'), t('left') + left + ' м'], p: Math.round(100 - 100 * left / total),
         k: d[0], nk: after ? after[0] : '', c: m <= 15 ? 2 : m <= 50 ? 1 : 0,
         v: (m === d[2] && leg > 0) || m === 45 ? d[1] : ''
       })

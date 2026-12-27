@@ -14,7 +14,8 @@ const KEY = '__omb_nav__'
 const host = typeof globalThis !== 'undefined' ? globalThis : global
 if (!host[KEY]) {
   host[KEY] = {
-    set: { keep: true, back: true }, // настройки: не гасить экран, возвращаться к маршруту
+    // настройки: не гасить экран, возвращаться к маршруту, «Сейчас» у поворота, раньше предупреждать на скорости
+    set: { keep: true, back: true, now: true, early: true, lang: 'ru' },
     loaded: false,
     trip: null, // последний шаг, пока маршрут идёт
     demo: false,
@@ -23,13 +24,43 @@ if (!host[KEY]) {
     asked: {},
     imageOk: false, // хоть одна картинка показалась: контур под ней больше не нужен
     imageBad: false, // часы не показывают картинки из памяти: остаются контуры
-    inRoute: false, // экран маршрута открыт поверх главного
+    inRoute: false, // поверх главного открыт экран маршрута
+    inSettings: false, // или настройки
     off: null, // сдвиг времени и 12/24 часа с телефона
     h24: true,
     aliveAt: 0
   }
 }
 export const G = host[KEY]
+
+const TEXT = {
+  ru: {
+    wait: 'Жду телефон', waitMore: 'Маршрут из навигатора появится здесь сам',
+    off: 'Телефон отключился', offMore: 'Жду, пока связь вернётся',
+    idle: 'Готово к маршруту', idleMore: 'Запустите его в навигаторе на телефоне: экран откроется сам',
+    trip: 'Маршрут идёт', toRoute: 'К маршруту', demo: 'Показать демо', settings: 'Настройки', done: 'Готово',
+    then: 'затем', end: 'Маршрут завершён', now: 'Сейчас',
+    setKeep: 'Не гасить экран в пути', setBack: 'Возвращаться к маршруту', setNow: '«Сейчас» у поворота',
+    setEarly: 'Раннее предупреждение', setLang: 'Язык', langName: 'Русский',
+    demoTag: 'Демо', left: 'ещё ',
+    right: 'Поверните направо', leftTurn: 'Поверните налево на Садовую улицу', uturn: 'Развернитесь', finish: 'Почти на месте'
+  },
+  en: {
+    wait: 'Waiting for the phone', waitMore: 'Directions will show here by themselves',
+    off: 'Phone disconnected', offMore: 'Waiting for it to come back',
+    idle: 'Ready to go', idleMore: 'Start directions on the phone: this screen opens by itself',
+    trip: 'On the way', toRoute: 'Directions', demo: 'Show a demo', settings: 'Settings', done: 'Done',
+    then: 'then', end: 'You have arrived', now: 'Now',
+    setKeep: 'Keep the screen on', setBack: 'Return to directions', setNow: '"Now" at the turn',
+    setEarly: 'Warn earlier at speed', setLang: 'Language', langName: 'English',
+    demoTag: 'Demo', left: 'left ',
+    right: 'Turn right', leftTurn: 'Turn left onto Garden Street', uturn: 'Make a U-turn', finish: 'Almost there'
+  }
+}
+export function t(k) { return TEXT[G.set.lang][k] }
+
+// Телефону нужны две настройки: от early зависит вибрация, на lang он говорит в своём демо
+export function forPhone() { return { early: G.set.early ? 1 : 0, lang: G.set.lang } }
 
 export function loadSettings(done) {
   if (G.loaded) { done(); return }
@@ -38,7 +69,7 @@ export function loadSettings(done) {
     storage.get({
       key: 'settings',
       success: (v) => {
-        try { const s = JSON.parse(v); G.set.keep = s.keep !== false; G.set.back = s.back !== false } catch (e) {}
+        try { const s = JSON.parse(v); ['keep', 'back', 'now', 'early'].forEach((k) => { G.set[k] = s[k] !== false }); G.set.lang = s.lang === 'en' ? 'en' : 'ru' } catch (e) {}
         done()
       },
       fail: done
@@ -136,29 +167,50 @@ export function askPicture(link, k, s) {
 // 0 далеко, 1 скоро, 2 сейчас: телефон считает по скорости, старая версия этого не шлёт
 export function level(m) { return typeof m.c === 'number' ? m.c : isClose(m.d) ? 1 : 0 }
 
+// Единицы навигатора на языке настроек. Регулярные выражения с кириллицей и флагом i движок часов
+// понимает не так, поэтому здесь только сравнение строк
+const UNITS = { 'м': 'm', 'm': 'm', 'км': 'km', 'km': 'km', 'фт': 'ft', 'фут': 'ft', 'футов': 'ft', 'ft': 'ft', 'mi': 'mi', 'миль': 'mi', 'мили': 'mi', 'yd': 'yd' }
+const RU = { km: 'км', ft: 'футов', mi: 'мили', yd: 'ярдов' }
+
+function metres(num) {
+  if (num.indexOf(',') >= 0 || num.indexOf('.') >= 0) return 'метра'
+  const n = parseInt(num.split(' ').join(''), 10)
+  const a = n % 10
+  const b = n % 100
+  if (b > 10 && b < 15) return 'метров'
+  return a === 1 ? 'метр' : a > 1 && a < 5 ? 'метра' : 'метров'
+}
+
+const has = (s, parts) => parts.some((x) => s.indexOf(x) >= 0)
+
 // "168 м", "Поверните налево" -> Через | 168 | метров. Когда идти прямо, до поворота ещё далеко: «Ещё»
 export function phrase(d, i, lvl) {
   const p = /^\s*([\d.,\s]*\d)\s*(\S*)/.exec(d || '')
   if (!p) return { pre: '', num: d || '', unit: '' }
-  const num = p[1]
-  const u = p[2].toLowerCase()
-  const onward = /прямо|почти|straight|almost/i.test(i || '')
-  const russian = /[а-яё]/i.test(p[2] + (i || ''))
-  if (lvl === 2 && !onward) return { pre: '', num: russian ? 'Сейчас' : 'Now', unit: '' }
-  if (!russian) return { pre: onward ? '' : 'In', num, unit: p[2] }
-  let unit = p[2]
-  if (u === 'м' || u === 'm') {
-    const n = parseInt(num.replace(/\s/g, ''), 10)
-    const a = n % 10
-    const b = n % 100
-    unit = /[.,]/.test(num) || (a > 1 && a < 5 && (b < 12 || b > 14)) ? 'метра' : a === 1 && b !== 11 ? 'метр' : 'метров'
-  } else if (u === 'km') unit = 'км'
-  return { pre: onward ? 'Ещё' : 'Через', num, unit }
+  const ru = G.set.lang === 'ru'
+  const text = i || ''
+  const near = has(text, ['очти', 'lmost'])
+  const onward = near || has(text, ['рямо', 'traight'])
+  if (lvl === 2 && G.set.now && !onward) return { pre: '', num: t('now'), unit: '' }
+  const u = UNITS[p[2].split('.').join('')]
+  const unit = !u ? p[2] : !ru ? u : u === 'm' ? metres(p[1]) : RU[u]
+  return { pre: ru ? (onward ? 'Ещё' : 'Через') : near ? '' : onward ? 'For' : 'In', num: p[1], unit }
+}
+
+// "550 м", "12:02", "8 мин" на языке настроек
+export function arrival(parts) {
+  const pairs = [['мин', 'min'], ['км', 'km'], ['ч', 'h'], ['м', 'm']]
+  const ru = G.set.lang === 'ru'
+  return (parts || []).map((x) => String(x).split('\u00a0').join(' ').split(' ').filter((w) => w !== 'ETA').map((w) => {
+    const q = pairs.filter((y) => w === y[0] || w === y[1])[0]
+    return q ? q[ru ? 0 : 1] : w
+  }).join(' ')).join(' · ')
 }
 
 // Связь держит тот экран, который виден: появившись, он забирает её и просит текущий шаг (hello)
 export function openLink(page) {
   return createLink(interconnect, {
+    hello: forPhone(),
     onOpen: () => page.online(true),
     onClose: () => page.online(false),
     onMessage: (m) => {

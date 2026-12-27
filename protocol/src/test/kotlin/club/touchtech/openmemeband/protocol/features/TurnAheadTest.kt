@@ -38,6 +38,12 @@ class TurnAheadTest {
     }
 
     @Test
+    fun `switched off, a car gets no earlier warning than a walker`() {
+        val began = TurnAhead().apply { early = false }.drive(900, 14.0)
+        assertTrue(began.getValue(Level.SOON) <= 50.0, "$began")
+    }
+
+    @Test
     fun `on a motorway not earlier than 300 m`() {
         assertTrue(TurnAhead().drive(5000, 33.0).getValue(Level.SOON) in 260.0..300.0)
     }
