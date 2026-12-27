@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="site_title">Циферблаты m0tral</string>
+    <string name="site_row_sub">face.miwatch.de · вход по MAC часов</string>
+    <string name="site_copy_address">Копировать MAC</string>
+    <string name="site_failed_title">Не удалось открыть сайт</string>
+    <string name="site_sign_in">Сайт не отдал файл. Войдите на нём заново.</string>
+    <string name="site_refused">Сайт не отдал файл (код %1$d).</string>
+    <string name="site_too_big">Файл слишком большой для часов.</string>
+    <string name="site_several">В архиве несколько циферблатов. Распакуйте его и установите нужный как файл.</string>
+    <string name="site_not_a_face">Это не файл циферблата.</string>
+</resources>

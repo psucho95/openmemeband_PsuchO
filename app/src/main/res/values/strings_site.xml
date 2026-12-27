@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="site_title">m0tral faces</string>
+    <string name="site_row_sub">face.miwatch.de · sign in with the band’s MAC</string>
+    <string name="site_copy_address">Copy MAC</string>
+    <string name="site_failed_title">Couldn’t open the site</string>
+    <string name="site_sign_in">The site didn’t give the file. Sign in there again.</string>
+    <string name="site_refused">The site didn’t give the file (code %1$d).</string>
+    <string name="site_too_big">The file is too big for the band.</string>
+    <string name="site_several">There are several faces in this archive. Unpack it and install the one you need as a file.</string>
+    <string name="site_not_a_face">This isn’t a watch face file.</string>
+</resources>

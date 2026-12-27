@@ -189,6 +189,7 @@ fun FacesAppsScreen(vm: FacesAppsViewModel = viewModel(), setup: SetupViewModel 
                             icon = R.drawable.ic_public,
                         ) { navigator.push(Route.Store()) }
                     }
+                    row { FaceSiteRow { navigator.push(Route.FaceSite) } }
                     row {
                         NavRow(
                             stringResource(R.string.fa_ai_title),
@@ -221,6 +222,7 @@ fun FacesAppsScreen(vm: FacesAppsViewModel = viewModel(), setup: SetupViewModel 
                 onDesign = { aiSheet = true },
             )
         }
+        item(key = "site") { RowGroup { row { FaceSiteRow { navigator.push(Route.FaceSite) } } } }
 
         if (a == null) {
             // The faces are in but the apps aren't (yet): wait, or retry the app list on its own.
@@ -428,6 +430,11 @@ fun FacesAppsScreen(vm: FacesAppsViewModel = viewModel(), setup: SetupViewModel 
             onDismiss = { confirmApp = null },
         )
     }
+}
+
+@Composable
+private fun FaceSiteRow(onClick: () -> Unit) {
+    NavRow(stringResource(R.string.site_title), stringResource(R.string.site_row_sub), icon = R.drawable.ic_public, onClick = onClick)
 }
 
 /** "1.2 MB free of 8 MB on the band", under the install buttons; shown only once the band has said. */

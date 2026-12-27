@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Base64
+import android.webkit.CookieManager
 import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
@@ -20,10 +22,12 @@ import club.touchtech.openmemeband.features.BundledApp
 import club.touchtech.openmemeband.features.BundledApps
 import club.touchtech.openmemeband.features.City
 import club.touchtech.openmemeband.features.ConfirmInstall
+import club.touchtech.openmemeband.features.DownloadException
 import club.touchtech.openmemeband.features.Downloads
 import club.touchtech.openmemeband.features.FileJob
 import club.touchtech.openmemeband.features.OutsideFile
 import club.touchtech.openmemeband.features.Picture
+import club.touchtech.openmemeband.features.SiteFiles
 import club.touchtech.openmemeband.features.TaskBook
 import club.touchtech.openmemeband.features.TaskDuplicates
 import club.touchtech.openmemeband.features.WorldCities
@@ -577,6 +581,41 @@ class FacesAppsViewModel(application: Application) : BandScreenViewModel(applica
         if (start(from, url.toUri().lastPathSegment)) {
             hub.files.installDownload(askFirst, appsAllowed = !bandAppsUnavailable.value) { progress ->
                 Downloads.fetch(context, url, "link", sha256 = null, followRedirects = true, progress)
+            }
+        }
+    }
+
+    /** Installs the file at [url] on the face site, with the session the user signed in to there. */
+    fun installFromSite(url: String, name: String, userAgent: String?, page: String?, from: Route) = installSiteFile(name, from) { progress ->
+        SiteFiles.fetch(url, userAgent, page, { CookieManager.getInstance().getCookie(it) }, progress)
+    }
+
+    /** Installs a file the face site's page made itself, [data] being it as a base64 data: address. */
+    fun installFromPage(data: String, name: String, from: Route) = installSiteFile(name, from) {
+        withContext(Dispatchers.Default) { runCatching { Base64.decode(data.substringAfter(";base64,", ""), Base64.DEFAULT) }.getOrDefault(ByteArray(0)) }
+    }
+
+    fun siteDownloadUnsupported() = say(R.string.site_not_a_face)
+
+    private fun installSiteFile(name: String, from: Route, get: suspend (onProgress: (Float) -> Unit) -> ByteArray) {
+        if (link.value !is LinkState.Connected) return say(R.string.store_not_connected)
+        if (!start(from, name.ifEmpty { null })) return say(R.string.store_busy)
+        val context = getApplication<Application>()
+        hub.files.installDownload(askFirst, appsAllowed = !bandAppsUnavailable.value) { progress ->
+            try {
+                val data = get(progress)
+                withContext(Dispatchers.Default) { SiteFiles.unwrap(data) }
+            } catch (e: SiteFiles.SiteFileException) {
+                LogBook.w("Face site file: ${e.problem} ${e.code}")
+                throw DownloadException(
+                    when (e.problem) {
+                        SiteFiles.Problem.SIGN_IN -> context.getString(R.string.site_sign_in)
+                        SiteFiles.Problem.REFUSED -> context.getString(R.string.site_refused, e.code)
+                        SiteFiles.Problem.TOO_BIG -> context.getString(R.string.site_too_big)
+                        SiteFiles.Problem.SEVERAL_FACES -> context.getString(R.string.site_several)
+                        SiteFiles.Problem.NOT_A_FACE -> context.getString(R.string.site_not_a_face)
+                    },
+                )
             }
         }
     }
