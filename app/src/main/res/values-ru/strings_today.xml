@@ -15,7 +15,7 @@
     <string name="today_band_button_battery">Часы, заряд %1$d%%</string>
     <string name="today_edit_goals">Изменить цели</string>
     <string name="today_reading_at">%1$s, %2$s</string>
-    <string name="star_nudge_title">Нравится OpenMemeBand?</string>
+    <string name="star_nudge_title">MBA сделана на основе OpenMemeBand</string>
     <string name="star_nudge_sub">Звезда на GitHub поможет другим найти проект.</string>
     <string name="star_nudge_action">Поставить</string>
     <string name="star_nudge_close">Больше не показывать</string>

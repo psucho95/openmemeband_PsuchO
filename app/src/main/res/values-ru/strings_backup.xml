@@ -13,7 +13,7 @@
     <string name="restore_title">Восстановление</string>
     <string name="restore_sub">Заменить данные приложения данными из копии</string>
     <string name="restore_reading">Читаю копию…</string>
-    <string name="restore_not_a_backup">Это не резервная копия OpenMemeBand</string>
+    <string name="restore_not_a_backup">Это не резервная копия MBA</string>
     <string name="restore_too_new">Копия сделана в более новой версии. Обновите приложение и повторите.</string>
     <string name="restore_confirm_title">Восстановить эту копию?</string>
     <string name="restore_confirm_from">Сделана %1$s в версии %2$s.</string>

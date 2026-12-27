@@ -14,13 +14,13 @@
     <string name="device_unsupported_local_pairing_short">Привязка без аккаунта Xiaomi</string>
     <string name="setup_unsupported_device_title">Это устройство не подойдёт</string>
     <string name="setup_unsupported_ble_title">Только Bluetooth LE</string>
-    <string name="setup_unsupported_ble_body">Это устройство работает только по Bluetooth LE, а OpenMemeBand — по классическому Bluetooth, поэтому пока им пользоваться нельзя.</string>
+    <string name="setup_unsupported_ble_body">Это устройство работает только по Bluetooth LE, а MBA — по классическому Bluetooth, поэтому пока им пользоваться нельзя.</string>
     <string name="setup_unsupported_wear_os_title">Часы на Wear OS</string>
-    <string name="setup_unsupported_wear_os_body">Часы на Wear OS подключаются иначе, поэтому OpenMemeBand с ними не работает.</string>
+    <string name="setup_unsupported_wear_os_body">Часы на Wear OS подключаются иначе, поэтому MBA с ними не работает.</string>
     <string name="setup_unsupported_local_pairing_title">Привязка без аккаунта Xiaomi</string>
-    <string name="setup_unsupported_local_pairing_body">Эти часы подключаются к телефону напрямую по коду, без аккаунта Xiaomi. OpenMemeBand так пока не умеет, поэтому с ними не работает.</string>
-    <string name="band_err_unsupported_version">Часы ответили версией протокола %1$d. OpenMemeBand нужна версия 2 или новее, поэтому пока ими пользоваться нельзя.</string>
-    <string name="band_err_unsupported_no_version">Часы не сообщили версию протокола. OpenMemeBand нужна версия 2 или новее, поэтому пока ими пользоваться нельзя.</string>
+    <string name="setup_unsupported_local_pairing_body">Эти часы подключаются к телефону напрямую по коду, без аккаунта Xiaomi. MBA так пока не умеет, поэтому с ними не работает.</string>
+    <string name="band_err_unsupported_version">Часы ответили версией протокола %1$d. MBA нужна версия 2 или новее, поэтому пока ими пользоваться нельзя.</string>
+    <string name="band_err_unsupported_no_version">Часы не сообщили версию протокола. MBA нужна версия 2 или новее, поэтому пока ими пользоваться нельзя.</string>
     <string name="band_apps_unavailable_title">Приложения для часов здесь недоступны</string>
     <string name="band_apps_unavailable_body">На этом устройстве приложения не устанавливаются, или часы сообщили, что их не принимают, поэтому здесь их нет.</string>
 </resources>

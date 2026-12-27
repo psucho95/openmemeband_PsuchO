@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OpenMemeBand+</string>
+    <string name="app_name">MBA</string>
     <string name="band_change">Сменить</string>
-    <string name="band_permission_needed">Чтобы увидеть сопряжённые часы, OpenMemeBand нужно разрешение «Устройства поблизости».</string>
+    <string name="band_permission_needed">Чтобы увидеть сопряжённые часы, MBA нужно разрешение «Устройства поблизости».</string>
     <string name="band_grant_permission">Разрешить</string>
     <string name="band_bluetooth_off">Bluetooth выключен. Включите его, чтобы увидеть часы.</string>
     <string name="band_picker_empty">Сопряжённых устройств нет. Подключите часы в настройках Bluetooth или в приложении, которым пользуетесь сейчас, например Mi Fitness, и попробуйте ещё раз.</string>
@@ -18,7 +18,7 @@
     <string name="companion_title">Просыпаться рядом с часами</string>
     <string name="companion_failed">Android не зарегистрировал часы: %1$s</string>
     <string name="notif_channel_connection">Связь с часами</string>
-    <string name="notif_channel_connection_desc">Видно, пока OpenMemeBand держит связь с часами.</string>
+    <string name="notif_channel_connection_desc">Видно, пока MBA держит связь с часами.</string>
     <string name="notif_connected">Подключено</string>
     <string name="notif_connected_battery">Подключено · заряд %1$d%%</string>
     <string name="notif_connecting">Подключение…</string>
@@ -33,7 +33,7 @@
     <string name="err_timeout">Часы перестали отвечать на полпути. Попробуйте ещё раз.</string>
     <string name="err_wrong_key">Часы не приняли ключ. Проверьте, что он именно от этих часов.</string>
     <string name="err_not_bound">Часы не привязаны к аккаунту. Сначала подключите их в Mi Fitness, потом возьмите ключ.</string>
-    <string name="err_unsupported">Эти часы используют старый протокол связи, который OpenMemeBand не понимает, поэтому пока не поддерживаются.</string>
+    <string name="err_unsupported">Эти часы используют старый протокол связи, который MBA не понимает, поэтому пока не поддерживаются.</string>
     <string name="err_rejected">Часы отказали во входе.</string>
     <string name="err_protocol">Часы прислали что-то неожиданное. Подробности в логе.</string>
     <string name="import_working">Ищу ключ…</string>
@@ -44,7 +44,7 @@
     <string name="import_device">%1$s · %2$s</string>
     <string name="import_unknown_device">Неизвестное устройство</string>
     <string name="inspector_title">Сообщения часов</string>
-    <string name="inspector_hint">Сообщения, которые OpenMemeBand пока не умеет обрабатывать, разобранные по полям. Нужны для разработки новых функций.</string>
+    <string name="inspector_hint">Сообщения, которые MBA пока не умеет обрабатывать, разобранные по полям. Нужны для разработки новых функций.</string>
     <string name="inspector_empty">Пока пусто.</string>
     <string name="inspector_type">Тип</string>
     <string name="inspector_subtype">Подтип</string>
@@ -159,8 +159,8 @@
     <string name="ok">ОК</string>
     <string name="qr_title">Быстрые ответы по SMS</string>
     <string name="qr_limit">На часах помещается до %1$d. Пишите коротко: длинные обрезаются.</string>
-    <string name="hc_privacy_title">Как OpenMemeBand использует данные о здоровье</string>
-    <string name="hc_privacy_body">OpenMemeBand копирует с часов Xiaomi на этот телефон то, что они записали: шаги, расстояние, калории, пульс, кислород в крови, сон и тренировки с маршрутами, а также ночную вариабельность пульса, которую приложение считает по вашему сну. Если вы сами это включите, данные записываются в Health Connect, чтобы ими могли пользоваться выбранные вами приложения.\n\nПриложение только записывает в Health Connect и никогда не читает данные других приложений. На серверы ничего не отправляется: данные остаются в приложении и в Health Connect на этом телефоне. Прекратить обмен можно в любой момент в Health Connect, а удалить копию приложения можно в его настройках.</string>
+    <string name="hc_privacy_title">Как MBA использует данные о здоровье</string>
+    <string name="hc_privacy_body">MBA копирует с часов Xiaomi на этот телефон то, что они записали: шаги, расстояние, калории, пульс, кислород в крови, сон и тренировки с маршрутами, а также ночную вариабельность пульса, которую приложение считает по вашему сну. Если вы сами это включите, данные записываются в Health Connect, чтобы ими могли пользоваться выбранные вами приложения.\n\nПриложение только записывает в Health Connect и никогда не читает данные других приложений. На серверы ничего не отправляется: данные остаются в приложении и в Health Connect на этом телефоне. Прекратить обмен можно в любой момент в Health Connect, а удалить копию приложения можно в его настройках.</string>
     <string name="h_today">Сегодня</string>
     <string name="h_yesterday">Вчера</string>
     <string name="h_sleep">Сон</string>

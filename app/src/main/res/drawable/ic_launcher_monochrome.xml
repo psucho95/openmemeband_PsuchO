@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon: one colour, so the watch is an outline. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M42,18h24v8h-24zM42,82h24v8h-24z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4.5" android:pathData="M45,30h18a11,11 0,0 1,11 11v26a11,11 0,0 1,-11 11h-18a11,11 0,0 1,-11 -11v-26a11,11 0,0 1,11 -11z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M45,63V45L54,55.5L63,45V63" />
+</vector>

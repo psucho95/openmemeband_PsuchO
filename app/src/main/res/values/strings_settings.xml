@@ -2,7 +2,7 @@
 <!-- Strings for Settings, its sub-pages and Setup. -->
 <resources>
     <string name="settings_title">Settings</string>
-    <string name="settings_footer">OpenMemeBand %1$s · open source</string>
+    <string name="settings_footer">MBA %1$s · Modern Band Application · based on OpenMemeBand, open source</string>
     <string name="settings_off">Off</string>
     <string name="settings_time_range">%1$s – %2$s</string>
 
@@ -192,7 +192,7 @@
     <string name="settings_setup_alerts_done">%1$d of %2$d permissions allowed</string>
     <string name="settings_setup_companion_done">Active · reconnects when nearby</string>
     <string name="settings_setup_profile_sub">Height, weight and daily band goals</string>
-    <string name="settings_setup_open_app">Open OpenMemeBand</string>
+    <string name="settings_setup_open_app">Open MBA</string>
 
     <!-- Settings hub (redesign) -->
     <string name="settings_section_health">Health &amp; tracking</string>
@@ -242,7 +242,7 @@
     <!-- Connection page -->
     <string name="settings_conn_section_pairing">Band &amp; key</string>
     <string name="settings_conn_section_background">Background connection</string>
-    <string name="settings_conn_footnote">OpenMemeBand keeps a lightweight background link so alerts, weather and sync keep working.</string>
+    <string name="settings_conn_footnote">MBA keeps a lightweight background link so alerts, weather and sync keep working.</string>
 
     <!-- Updates page -->
     <string name="settings_upd_section_version">Installed version</string>

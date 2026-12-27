@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OpenMemeBand+</string>
+    <string name="app_name">MBA</string>
 
 
     <!-- Band card -->
     <string name="band_change">Change</string>
-    <string name="band_permission_needed">OpenMemeBand needs the Nearby devices permission to see your paired band.</string>
+    <string name="band_permission_needed">MBA needs the Nearby devices permission to see your paired band.</string>
     <string name="band_grant_permission">Allow</string>
     <string name="band_bluetooth_off">Bluetooth is off. Turn it on to see your band.</string>
     <string name="band_picker_empty">No paired devices found. Pair the band in Android Bluetooth settings or in the app you use now, such as Mi Fitness, then try again.</string>
@@ -28,7 +28,7 @@
     <string name="companion_title">Wake on nearby band</string>
     <string name="companion_failed">Android didn\'t register the band: %1$s</string>
     <string name="notif_channel_connection">Band connection</string>
-    <string name="notif_channel_connection_desc">Shown while OpenMemeBand keeps your band connected.</string>
+    <string name="notif_channel_connection_desc">Shown while MBA keeps your band connected.</string>
     <string name="notif_connected">Connected</string>
     <string name="notif_connected_battery">Connected · battery %1$d%%</string>
     <string name="notif_connecting">Connecting…</string>
@@ -43,7 +43,7 @@
     <string name="err_timeout">The band stopped answering partway through. Try again.</string>
     <string name="err_wrong_key">The band rejected the auth key. Check it\'s the key for this band.</string>
     <string name="err_not_bound">The band isn\'t paired to any account. Pair it with Mi Fitness first, then get its key.</string>
-    <string name="err_unsupported">This band uses an older connection protocol that OpenMemeBand can\'t speak, so this device can\'t be used yet.</string>
+    <string name="err_unsupported">This band uses an older connection protocol that MBA can\'t speak, so this device can\'t be used yet.</string>
     <string name="err_rejected">The band refused the login.</string>
     <string name="err_protocol">The band sent something unexpected. The log has details.</string>
 
@@ -55,7 +55,7 @@
     <string name="import_device">%1$s · %2$s</string>
     <string name="import_unknown_device">Unknown device</string>
     <string name="inspector_title">Band messages</string>
-    <string name="inspector_hint">Messages from the band that OpenMemeBand doesn\'t handle yet, decoded field by field. For working out new features.</string>
+    <string name="inspector_hint">Messages from the band that MBA doesn\'t handle yet, decoded field by field. For working out new features.</string>
     <string name="inspector_empty">Nothing yet.</string>
     <string name="inspector_type">Type</string>
     <string name="inspector_subtype">Subtype</string>
@@ -175,8 +175,8 @@
     <string name="qr_limit">The band holds up to %1$d. Keep them short; long ones are cut.</string>
 
     <!-- Health Connect privacy page -->
-    <string name="hc_privacy_title">How OpenMemeBand uses health data</string>
-    <string name="hc_privacy_body">OpenMemeBand copies the data your Xiaomi Smart Band records (steps, distance, calories, heart rate, blood oxygen, sleep and workouts, including workout routes, plus the overnight heart rate variability the app works out from your sleep) from the band to this phone, and, only if you turn it on, writes it into Health Connect so other apps you choose can use it.\n\nIt only writes to Health Connect; it never reads other apps\' health data. Nothing is uploaded to any server: the data stays in this app and in Health Connect on this phone. You can stop sharing at any time in Health Connect, and delete the app\'s copy from its Setup tab.</string>
+    <string name="hc_privacy_title">How MBA uses health data</string>
+    <string name="hc_privacy_body">MBA copies the data your Xiaomi Smart Band records (steps, distance, calories, heart rate, blood oxygen, sleep and workouts, including workout routes, plus the overnight heart rate variability the app works out from your sleep) from the band to this phone, and, only if you turn it on, writes it into Health Connect so other apps you choose can use it.\n\nIt only writes to Health Connect; it never reads other apps\' health data. Nothing is uploaded to any server: the data stays in this app and in Health Connect on this phone. You can stop sharing at any time in Health Connect, and delete the app\'s copy from its Setup tab.</string>
     <!-- Health tab: synced data -->
     <string name="h_today">Today</string>
     <string name="h_yesterday">Yesterday</string>

@@ -22,11 +22,11 @@
     <string name="sos_on_band">Ещё на часах</string>
     <string name="sos_fall">Обнаружение падения</string>
     <string name="sos_text_location">Отправлять моё место по SMS</string>
-    <string name="sos_text_location_on">Включено, но OpenMemeBand не отправляет SMS</string>
+    <string name="sos_text_location_on">Включено, но MBA не отправляет SMS</string>
     <string name="sos_services">Звонить в экстренные службы</string>
     <string name="sos_value_on">Вкл.</string>
     <string name="sos_value_off">Выкл.</string>
-    <string name="sos_on_band_note">Показано так, как сообщают часы. OpenMemeBand это не меняет.</string>
+    <string name="sos_on_band_note">Показано так, как сообщают часы. MBA это не меняет.</string>
     <string name="sos_on_saved">SOS включён</string>
     <string name="sos_off_saved">SOS выключен</string>
     <string name="sos_contact_saved">Экстренные контакты сохранены на часах</string>
