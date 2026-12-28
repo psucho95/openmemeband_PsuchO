@@ -40,6 +40,17 @@ class SiteFilesTest {
     }
 
     @Test
+    fun `the sign-in pages and the page after them are told apart`() {
+        listOf("https://face.miwatch.de/login", "https://face.miwatch.de/login?", "https://face.miwatch.de/login.php?step=code").forEach {
+            assertTrue(SiteFiles.isLogin(it), it)
+            assertFalse(SiteFiles.isHome(it), it)
+        }
+        assertTrue(SiteFiles.isHome("https://face.miwatch.de/facemain?AA:BB:CC:DD:EE:FF"))
+        assertFalse(SiteFiles.isLogin("https://face.miwatch.de/facemain?AA:BB:CC:DD:EE:FF"))
+        assertFalse(SiteFiles.isLogin("https://evil.com/login"))
+    }
+
+    @Test
     fun `a face comes back as it is, also out of a zip`() {
         val face = face("123456789")
         assertContentEquals(face, SiteFiles.unwrap(face))

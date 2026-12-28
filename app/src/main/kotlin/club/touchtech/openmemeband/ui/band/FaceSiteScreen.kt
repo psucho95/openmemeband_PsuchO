@@ -16,6 +16,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -41,6 +42,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -49,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -85,6 +88,7 @@ fun FaceSiteScreen(vm: FacesAppsViewModel = viewModel(), setup: SetupViewModel =
     val confirm by vm.confirm.collectAsStateWithLifecycle()
     val setupState by setup.state.collectAsStateWithLifecycle()
     CollectBandMessages(vm.messages)
+    val address by rememberUpdatedState(setupState.band?.address)
 
     // The install question is shown here too: leaving the screen answers no.
     val activity = context.findActivity()
@@ -99,7 +103,7 @@ fun FaceSiteScreen(vm: FacesAppsViewModel = viewModel(), setup: SetupViewModel =
         picking = null
     }
 
-    var url by rememberSaveable { mutableStateOf(SiteFiles.BASE_URL) }
+    var url by rememberSaveable { mutableStateOf(homePage(context) ?: SiteFiles.LOGIN_URL) }
     var failed by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var canGoBack by remember { mutableStateOf(false) }
@@ -110,6 +114,7 @@ fun FaceSiteScreen(vm: FacesAppsViewModel = viewModel(), setup: SetupViewModel =
         web = siteWebView(
             context,
             vm,
+            bandAddress = { address },
             onPage = { view, now ->
                 if (SiteFiles.isSite(now)) url = now
                 canGoBack = view.canGoBack()
@@ -144,7 +149,7 @@ fun FaceSiteScreen(vm: FacesAppsViewModel = viewModel(), setup: SetupViewModel =
 
     Column(Modifier.fillMaxSize().background(Omb.colors.surface).windowInsetsPadding(WindowInsets.statusBars)) {
         OmbTopBar(stringResource(R.string.site_title), onBack = { navigator.back() }) {
-            setupState.band?.address?.let { address ->
+            address?.let { address ->
                 PillButton(stringResource(R.string.site_copy_address), { copy(context, address) }, style = PillStyle.TEXT, content = Omb.colors.primary)
             }
         }
@@ -181,6 +186,17 @@ private fun copy(context: Context, address: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("MAC", address))
 }
 
+/** The page the site opened after the last sign-in, so the next visit starts there; null before that. */
+private fun homePage(context: Context): String? = prefs(context).getString(HOME, null)?.takeIf(SiteFiles::isHome)
+
+private fun prefs(context: Context) = context.getSharedPreferences("face_site", Context.MODE_PRIVATE)
+
+private const val HOME = "home"
+
+/** Puts the band's address in the sign-in page's empty address field; signing in stays the user's tap. */
+private fun fillAddress(address: String): String = """(function(){var f=[].filter.call(document.querySelectorAll('input'),function(i){return /^AA:BB/i.test(i.placeholder)&&!i.value})[0];
+if(!f)return;f.value=${JSONObject.quote(address.uppercase())};f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}))})()"""
+
 /** Keeps the last few files the page makes itself: many pages drop them right after the click. */
 private const val KEEP_BLOBS = """(function(){if(window.__mbaBlobs)return;var m=window.__mbaBlobs=new Map(),make=URL.createObjectURL;
 URL.createObjectURL=function(b){var u=make.call(URL,b);if(b instanceof Blob){m.set(u,b);if(m.size>4)m.delete(m.keys().next().value)}return u}})()"""
@@ -195,6 +211,7 @@ var r=new FileReader();r.onload=function(){$BRIDGE.postMessage(r.result)};r.oner
 private fun siteWebView(
     context: Context,
     vm: FacesAppsViewModel,
+    bandAddress: () -> String?,
     onPage: (WebView, String) -> Unit,
     onLoading: (Boolean) -> Unit,
     onFailed: () -> Unit,
@@ -261,11 +278,22 @@ private fun siteWebView(
         override fun onPageFinished(view: WebView, url: String) {
             onLoading(false)
             onPage(view, url)
+            if (SiteFiles.isHome(url)) prefs(context).edit { putString(HOME, url) }
+            if (SiteFiles.isLogin(url)) bandAddress()?.let { view.evaluateJavascript(fillAddress(it), null) }
             // So signing in lasts even if the phone stops the app right after.
             CookieManager.getInstance().flush()
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = onPage(view, url)
+
+        // The session ran out: start again from signing in. The sign-in page itself never sends you round.
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+            if (!request.isForMainFrame || (response.statusCode != 401 && response.statusCode != 403)) return
+            LogBook.w("Face site: HTTP ${response.statusCode}")
+            if (SiteFiles.isLogin(request.url.toString()) || !SiteFiles.isSite(request.url.toString())) return
+            prefs(context).edit { remove(HOME) }
+            view.post { view.loadUrl(SiteFiles.LOGIN_URL) }
+        }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             // A download ends the page load too, as "aborted": the page behind it is still fine.

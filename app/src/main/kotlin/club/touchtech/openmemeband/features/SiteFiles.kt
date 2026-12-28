@@ -17,11 +17,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Files from the face author's own site ([BASE_URL]), where the user signs in by hand in the app's
+ * Files from the face author's own site ([LOGIN_URL]), where the user signs in by hand in the app's
  * browser. The file is fetched with that page's own session, and nothing here signs in or stores it.
  */
 object SiteFiles {
-    const val BASE_URL = "https://face.miwatch.de/"
+    /** Where signing in starts; the site's root answers 403 to everyone. */
+    const val LOGIN_URL = "https://face.miwatch.de/login"
     private const val DOMAIN = "miwatch.de"
     private const val MAX_REDIRECTS = 5
 
@@ -36,6 +37,14 @@ object SiteFiles {
         val host = u.host?.lowercase() ?: return false
         return u.scheme.equals("https", ignoreCase = true) && (u.port == -1 || u.port == 443) && (host == DOMAIN || host.endsWith(".$DOMAIN"))
     }
+
+    /** A sign-in page: the band's address, or the code from Telegram. */
+    fun isLogin(url: String?): Boolean = isSite(url) && path(url).let { it == "/login" || it == "/login.php" }
+
+    /** The page the site opens after signing in, worth coming back to. */
+    fun isHome(url: String?): Boolean = isSite(url) && path(url).let { it == "/facemain" || it == "/facemain.php" }
+
+    private fun path(url: String?): String = runCatching { URI(url.orEmpty()).path }.getOrNull().orEmpty().trimEnd('/').lowercase()
 
     /**
      * Downloads [url]. [cookies] gives the browser's cookies for one address, so each redirect gets
